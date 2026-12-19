@@ -40,8 +40,8 @@ class DJP_FrontAdmin {
 			'rest' => esc_url_raw(rest_url('djp/v1/admin/')),
 			'nonce' => wp_create_nonce('wp_rest'),
 			'site' => home_url('/'),
-			'logo' => DJL_THEME_URL . 'assets/img/logo-dark-bg.png',
-			'logoLight' => DJL_THEME_URL . 'assets/img/logo-light-bg.png',
+			'logo' => DJP_IMG . 'logo-dark-bg.png',
+			'logoLight' => DJP_IMG . 'logo-light-bg.png',
 			'links' => [
 				'bookings' => admin_url('admin.php?page=djp-bookings'),
 				'newInvoice' => admin_url('admin.php?page=djp-new'),

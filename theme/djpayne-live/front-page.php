@@ -53,7 +53,7 @@ $minDate = wp_date('Y-m-d', time() + DAY_IN_SECONDS * (class_exists('DJP_Setting
 	<div class="wrap">
 		<div class="sec-hd reveal"><div><span class="eyebrow">Packages</span><h2>Curated for the way <em>you</em> celebrate.</h2></div>
 			<p>Every package includes set-up, breakdown and a planning call. Need something different? Build your own when you book.</p></div>
-		<div class="reveal"><?php echo do_shortcode('[djp_packages]'); ?></div>
+		<div class="reveal"><?php echo djl_sc('[djp_packages]'); ?></div>
 	</div>
 </section>
 
@@ -61,7 +61,7 @@ $minDate = wp_date('Y-m-d', time() + DAY_IN_SECONDS * (class_exists('DJP_Setting
 	<div class="wrap">
 		<div class="sec-hd reveal"><div><span class="eyebrow">Services &amp; add-ons</span><h2>Everything for the <em>perfect night.</em></h2></div>
 			<a class="btn btn-line" href="<?php echo esc_url(home_url('/services/')); ?>">All services &amp; prices</a></div>
-		<div class="reveal"><?php echo do_shortcode('[djp_services kind="service,addon" limit="8"]'); ?></div>
+		<div class="reveal"><?php echo djl_sc('[djp_services kind="service,addon" limit="8"]'); ?></div>
 	</div>
 </section>
 

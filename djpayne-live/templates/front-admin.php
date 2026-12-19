@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) exit;
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0a0a0b">
 <title>DJ Admin · Dj Payne Live</title>
-<link rel="icon" href="<?php echo esc_url(DJL_THEME_URL . 'assets/img/djp-mark.png'); ?>">
+<link rel="icon" href="<?php echo esc_url(DJP_IMG . 'djp-mark.png'); ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?php echo esc_url(DJP_URL . 'assets/front-admin.css?v=' . DJP_VERSION); ?>">

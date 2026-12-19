@@ -170,3 +170,54 @@ function djl_mode_switch() {
 	}
 	echo '</div>';
 }
+
+/* ---------- works with or without the DJ Payne Live plugin ---------- */
+/** Run a booking-plugin shortcode only when the plugin is active (otherwise show nothing instead of raw [codes]). */
+function djl_sc($code) {
+	if (!preg_match('/^\[([a-z0-9_]+)/', $code, $m) || !shortcode_exists($m[1])) return '';
+	return do_shortcode($code);
+}
+add_action('admin_notices', function () {
+	if (!current_user_can('activate_plugins') || shortcode_exists('djp_booking')) return;
+	$s = function_exists('get_current_screen') ? get_current_screen() : null;
+	if (!$s || !in_array($s->id, ['dashboard', 'themes', 'plugins'], true)) return;
+	echo '<div class="notice notice-warning"><p><strong>DJ Payne Live theme:</strong> install and activate the <strong>DJ Payne Live</strong> plugin for packages, booking, invoices and card payments. <a href="https://github.com/djpayne242/djpayne.live/releases/latest/download/djpayne-live.zip">Download djpayne-live.zip</a> → <a href="' . esc_url(admin_url('plugin-install.php?tab=upload')) . '">Plugins → Add New → Upload Plugin</a>.</p></div>';
+});
+
+/* ---------- one-click theme updates from GitHub (djpayne242/djpayne.live releases) ---------- */
+function djl_gh_release($force = false) {
+	$c = get_site_transient('djl_gh_release');
+	if (!$force && is_array($c)) return $c;
+	$out = ['version' => '', 'zip' => '', 'url' => 'https://github.com/djpayne242/djpayne.live/releases'];
+	$res = wp_remote_get('https://api.github.com/repos/djpayne242/djpayne.live/releases/latest', ['timeout' => 12, 'headers' => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'DJ-Payne-Live-Theme']]);
+	if (!is_wp_error($res) && wp_remote_retrieve_response_code($res) === 200) {
+		$j = json_decode(wp_remote_retrieve_body($res), true);
+		$out['version'] = ltrim((string) ($j['tag_name'] ?? ''), 'vV');
+		$out['url'] = (string) ($j['html_url'] ?? $out['url']);
+		foreach ((array) ($j['assets'] ?? []) as $a) if (($a['name'] ?? '') === 'djpayne-live-theme.zip') $out['zip'] = $a['browser_download_url'];
+		set_site_transient('djl_gh_release', $out, 6 * HOUR_IN_SECONDS);
+	} else {
+		set_site_transient('djl_gh_release', $out, 30 * MINUTE_IN_SECONDS);
+	}
+	return $out;
+}
+add_filter('pre_set_site_transient_update_themes', function ($t) {
+	if (!is_object($t)) return $t;
+	$slug = basename(get_template_directory());
+	$mine = wp_get_theme($slug);
+	if (!$mine->exists()) return $t;
+	$r = djl_gh_release();
+	$item = ['theme' => $slug, 'new_version' => $r['version'] ?: $mine->get('Version'), 'url' => $r['url'], 'package' => $r['zip'], 'requires' => '6.2', 'requires_php' => '7.4'];
+	if ($r['version'] && $r['zip'] && version_compare($r['version'], $mine->get('Version'), '>')) { $t->response[$slug] = $item; unset($t->no_update[$slug]); }
+	else { $t->no_update[$slug] = $item; unset($t->response[$slug]); }
+	return $t;
+});
+// Keep the folder name "djpayne-live" whatever the download unzips to.
+add_filter('upgrader_source_selection', function ($source, $remote, $upgrader, $extra = []) {
+	if (empty($extra['theme']) || $extra['theme'] !== basename(get_template_directory())) return $source;
+	$want = trailingslashit($remote) . $extra['theme'] . '/';
+	if (trailingslashit($source) === $want) return $source;
+	global $wp_filesystem;
+	return ($wp_filesystem && $wp_filesystem->move($source, $want, true)) ? $want : $source;
+}, 10, 4);
+add_action('upgrader_process_complete', function () { delete_site_transient('djl_gh_release'); }, 10, 0);

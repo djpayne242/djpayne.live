@@ -2,8 +2,8 @@
 /**
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
- * Description: The complete new djpayne.live in one plugin — modern site design, online booking for packages and services, instant invoices and credit-card payment through WooCommerce. Starts in Preview mode: only admins (or people with your private preview link) see the new design until you click "Go live".
- * Version:     1.2.0
+ * Description: DJ Payne Live bookings — packages and services, online booking, instant invoices, credit-card payment through WooCommerce, the /dj-admin/ page and FAQ. Pair it with the "DJ Payne Live" theme; Preview mode lets admins see the new theme before visitors do.
+ * Version:     1.3.0
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,12 +20,13 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.2.0');
+define('DJP_VERSION', '1.3.0');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
 define('DJL_THEME', 'djpayne-live');
-define('DJL_THEME_URL', DJP_URL . 'themes/djpayne-live/');
+define('DJP_IMG', DJP_URL . 'assets/img/');
+define('DJL_THEME_ZIP', 'https://github.com/djpayne242/djpayne.live/releases/latest/download/djpayne-live-theme.zip');
 
 /* ---------- booking engine ---------- */
 require_once DJP_DIR . 'includes/class-djp-settings.php';
@@ -61,17 +62,21 @@ function djp_money($amount) {
 	return ($amount < 0 ? '-' : '') . $sym . number_format(abs($amount), 2);
 }
 
-// Photos and logo come from the bundled design, whichever theme is showing.
-add_filter('djp_invoice_logo', function ($logo) { return $logo ?: DJL_THEME_URL . 'assets/img/logo-light-bg.png'; });
+// Logo and starter service photos ship with the plugin, so they work with any theme.
+add_filter('djp_invoice_logo', function ($logo) { return $logo ?: DJP_IMG . 'logo-light-bg.png'; });
 add_filter('djp_service_image_fallback', function ($url, $id) {
 	$key = sanitize_file_name((string) get_post_meta($id, '_djp_img', true));
-	return ($key && file_exists(DJP_DIR . 'themes/djpayne-live/assets/img/services/' . $key . '.jpg')) ? DJL_THEME_URL . 'assets/img/services/' . $key . '.jpg' : $url;
+	return ($key && file_exists(DJP_DIR . 'assets/img/services/' . $key . '.jpg')) ? DJP_IMG . 'services/' . $key . '.jpg' : $url;
 }, 10, 2);
 
-/* ---------- site design: Off / Preview / Live ---------- */
-register_theme_directory(DJP_DIR . 'themes');
+/* ---------- site design: Off / Preview / Live (uses the separately installed "DJ Payne Live" theme) ---------- */
 
-/** Refresh WordPress's theme list so the bundled design is found where this plugin lives now. */
+/** Is the DJ Payne Live theme installed in wp-content/themes? */
+function djl_theme_installed() {
+	return is_dir(get_theme_root() . '/' . DJL_THEME) && file_exists(get_theme_root() . '/' . DJL_THEME . '/style.css');
+}
+
+/** Refresh WordPress's theme list (used when moving from the old all-in-one plugin, which carried the theme inside it). */
 function djl_refresh_theme_roots() {
 	delete_site_transient('theme_roots');
 	search_theme_directories(true);
@@ -80,10 +85,19 @@ function djl_refresh_theme_roots() {
 		if ($root) { update_option('stylesheet_root', $root); update_option('template_root', $root); }
 	}
 }
-// Self-repair after a plugin update or move while the design is live.
+// Upgrade safety: versions up to 1.2.0 carried the theme inside the plugin. If the live theme's files are gone,
+// point WordPress at the installed theme, or fall back to the previous theme until the theme ZIP is installed.
 add_action('setup_theme', function () {
-	if (get_option('stylesheet') === DJL_THEME && !is_dir(get_stylesheet_directory())) djl_refresh_theme_roots();
+	if (get_option('stylesheet') !== DJL_THEME || is_dir(get_stylesheet_directory())) return;
+	djl_refresh_theme_roots();
+	if (is_dir(get_stylesheet_directory())) return;
+	DJL_Design::restore();
+	update_option(DJL_Design::OPT, 'preview');
+	update_option('djl_need_theme', 1);
 }, 0);
+
+// The theme ZIP gets its own Version; make sure WordPress sees it as installed theme "djpayne-live".
+add_action('admin_init', function () { if (djl_theme_installed()) delete_option('djl_need_theme'); });
 
 class DJL_Design {
 	const OPT = 'djl_design_mode'; // off | preview | live
@@ -116,8 +130,7 @@ class DJL_Design {
 	public static function init() {
 		add_action('setup_theme', function () {
 			if (!self::previewing()) return;
-			if (!is_dir(get_theme_root(DJL_THEME) . '/' . DJL_THEME)) djl_refresh_theme_roots();
-			if (!is_dir(get_theme_root(DJL_THEME) . '/' . DJL_THEME)) return; // design files missing: keep current site
+			if (!djl_theme_installed()) return; // theme not installed: keep current site
 			add_filter('stylesheet', function () { return DJL_THEME; });
 			add_filter('template', function () { return DJL_THEME; });
 			// Never let a page cache store the preview for normal visitors.
@@ -148,7 +161,12 @@ class DJL_Design {
 
 	public static function notice() {
 		$s = get_current_screen();
-		if (!$s || !current_user_can('manage_options') || strpos((string) $s->id, 'djl-design') !== false) return;
+		if (!$s || !current_user_can('manage_options')) return;
+		if (!djl_theme_installed() && in_array($s->id, ['dashboard', 'plugins', 'themes', 'toplevel_page_djp-bookings'], true)) {
+			echo '<div class="notice notice-warning"><p><strong>Install the DJ Payne Live theme</strong> to use the new website design. ' . (get_option('djl_need_theme') ? 'Your site went back to its previous theme because the design is now a separate theme. ' : '') . '<a href="' . esc_url(DJL_THEME_ZIP) . '">Download djpayne-live-theme.zip</a>, then upload it in <a href="' . esc_url(admin_url('theme-install.php?upload')) . '">Appearance → Themes → Add New → Upload Theme</a> (no need to activate it — use <a href="' . esc_url(admin_url('admin.php?page=djl-design')) . '">Website design</a> to preview and go live).</p></div>';
+			return;
+		}
+		if (strpos((string) $s->id, 'djl-design') !== false) return;
 		if (self::mode() === 'preview' && in_array($s->id, ['dashboard', 'plugins', 'themes'], true)) {
 			echo '<div class="notice notice-info"><p><strong>DJ Payne Live is in Preview mode.</strong> <a href="' . esc_url(home_url('/')) . '" target="_blank">View the new design</a> (only you and people with your preview link see it) · <a href="' . esc_url(admin_url('admin.php?page=djl-design')) . '">Go live or share preview</a></p></div>';
 		}
@@ -160,6 +178,8 @@ class DJL_Design {
 		echo '<div class="wrap"><h1>Website design</h1>';
 		if (!empty($_GET['djl_msg'])) echo '<div class="notice notice-success"><p>' . esc_html(wp_unslash($_GET['djl_msg'])) . '</p></div>';
 		echo '<style>.djl-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;max-width:1000px;margin:18px 0}.djl-modes label{display:block;background:#fff;border:2px solid #ddd;border-radius:12px;padding:16px 18px;cursor:pointer}.djl-modes input:checked+div{color:#000}.djl-modes label:has(input:checked){border-color:#e31b23;box-shadow:0 0 0 3px rgba(227,27,35,.12)}.djl-modes b{font-size:15px}.djl-modes p{margin:6px 0 0;color:#555}.djl-link{display:flex;gap:6px;max-width:760px}.djl-link input{flex:1;font-family:monospace}</style>';
+		if (!djl_theme_installed()) echo '<div class="notice notice-warning inline"><p><strong>The DJ Payne Live theme is not installed yet.</strong> <a href="' . esc_url(DJL_THEME_ZIP) . '">Download djpayne-live-theme.zip</a> and upload it in <a href="' . esc_url(admin_url('theme-install.php?upload')) . '">Appearance → Themes → Add New → Upload Theme</a>. You don\'t need to activate it — Preview and Go live below take care of that.</p></div>';
+		else echo '<p>DJ Payne Live theme: <strong>installed (version ' . esc_html(wp_get_theme(DJL_THEME)->get('Version')) . ')</strong></p>';
 		echo '<p>Active theme for visitors: <strong>' . esc_html($m === 'live' ? 'DJ Payne Live (new design)' : $cur->get('Name')) . '</strong></p>';
 		echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('djl_design', '_wpnonce', true, false) . '<input type="hidden" name="action" value="djl_design"><div class="djl-modes">';
 		$opts = [
@@ -189,6 +209,7 @@ class DJL_Design {
 		if (!in_array($to, ['off', 'preview', 'live'], true)) $to = 'preview';
 		$was = self::mode();
 		djl_refresh_theme_roots();
+		if ($to === 'live' && !djl_theme_installed()) { wp_safe_redirect(add_query_arg('djl_msg', rawurlencode('Install the DJ Payne Live theme first (see the note below), then click Go live.'), $back)); exit; }
 		if ($to === 'live' && get_stylesheet() !== DJL_THEME) {
 			update_option('djl_prev_theme', ['stylesheet' => get_stylesheet(), 'template' => get_template()]);
 			switch_theme(DJL_THEME);
@@ -228,8 +249,7 @@ register_activation_hook(__FILE__, function () {
 	flush_rewrite_rules();
 });
 register_deactivation_hook(__FILE__, function () {
-	if (get_stylesheet() === DJL_THEME) DJL_Design::restore(); // never leave the site without a theme
-	if (get_option(DJL_Design::OPT) === 'live') update_option(DJL_Design::OPT, 'preview');
+	// The theme is separate now and keeps working on its own, so it is left as it is.
 	do_action('litespeed_purge_all');
 	flush_rewrite_rules();
 });

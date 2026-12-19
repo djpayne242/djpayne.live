@@ -39,7 +39,7 @@ class DJP_Invoice {
 			if ($o && (int) $o->get_meta('_djp_booking') === $b['id'] && $o->is_paid()) { DJP_Woo::paid($o->get_id()); $b = DJP_Bookings::get($b['id']); }
 		}
 		$s = DJP_Settings::all();
-		$logo = function_exists('get_theme_file_path') && file_exists(get_stylesheet_directory() . '/assets/img/logo-light-bg.png') ? get_stylesheet_directory_uri() . '/assets/img/logo-light-bg.png' : '';
+		$logo = function_exists('get_theme_file_path') && '';
 		$logo = apply_filters('djp_invoice_logo', $logo);
 		$error = $error ?? '';
 		include DJP_DIR . 'templates/invoice.php';
