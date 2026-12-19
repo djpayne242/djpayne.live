@@ -37,7 +37,16 @@ class DJP_Shortcodes {
 			'items' => DJP_Catalog::items(),
 			'settings' => DJP_REST::public_settings(),
 			'terms' => DJP_Settings::get('terms'),
+			'requireAccount' => (bool) DJP_Settings::get('require_account'),
+			'accountUrl' => djp_account_url(),
+			'lostUrl' => wp_lostpassword_url(djp_account_url()),
+			'user' => null,
 		];
+		if (is_user_logged_in()) {
+			$u = wp_get_current_user();
+			$data['user'] = ['first' => $u->first_name, 'last' => $u->last_name, 'email' => $u->user_email, 'phone' => DJP_Accounts::phone($u->ID), 'name' => $u->display_name];
+			$data['logoutUrl'] = wp_logout_url(self::book_url());
+		}
 		wp_add_inline_script('djp-booking', 'window.DJP_BOOK=' . wp_json_encode($data) . ';', 'before');
 		$S = DJP_Settings::all();
 		ob_start(); ?>
@@ -79,11 +88,13 @@ class DJP_Shortcodes {
 
 			<section class="djp-pane" data-pane="3" hidden>
 				<header class="djp-ph"><h2>Your details</h2><p>Your invoice is created instantly — pay a deposit or in full by credit card.</p></header>
+				<div class="djp-acct" hidden></div>
 				<div class="djp-fields">
 					<label>First name<input type="text" name="first" required autocomplete="given-name"></label>
 					<label>Last name<input type="text" name="last" required autocomplete="family-name"></label>
 					<label>Email<input type="email" name="email" required autocomplete="email"></label>
 					<label>Phone<input type="tel" name="phone" required autocomplete="tel" placeholder="(242) 000-0000"></label>
+					<label class="w2 djp-pass" hidden><span class="djp-pass-l">Create a password for your account</span><span class="djp-pw"><input type="password" name="password" autocomplete="new-password" minlength="8"><button type="button" class="djp-eye" aria-label="Show password">Show</button></span><small>At least 8 characters. You'll use it to see your bookings, invoices and payments.</small></label>
 					<?php if ($S['f_notes']) : ?><label class="w2">Anything we should know? (optional)<textarea name="notes" rows="3" maxlength="1000" placeholder="Must-play songs, first dance, timeline, MC announcements…"></textarea></label><?php endif; ?>
 					<label class="djp-hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
 					<label class="djp-check w2 djp-nc-wrap"><input type="checkbox" name="newclient"><span>This is my first time booking Dj Payne Live — apply the <strong class="djp-nc-pct"></strong> new-client discount.</span></label>

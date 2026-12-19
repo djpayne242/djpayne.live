@@ -62,6 +62,8 @@ class DJP_Emails {
 	private static function wrap($b, $intro, $btn, $link = null) {
 		$s = DJP_Settings::all();
 		$link = $link ?: DJP_Bookings::invoice_url($b);
+		// Customer emails (no custom link): point account holders to their dashboard.
+		$acct = (func_num_args() < 4 && function_exists('djp_account_url') && get_user_by('email', $b['client']['email'] ?? '')) ? '<p style="text-align:center;margin:6px 0 0;font-size:13px;color:#777">See all your bookings, invoices and payments anytime in <a href="' . esc_url(djp_account_url()) . '" style="color:#e31b23">your account</a>.</p>' : '';
 		$rows = '';
 		foreach ($b['quote']['lines'] as $l) {
 			$rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #eee">' . esc_html($l['label']) . ($l['desc'] ? '<br><span style="color:#888;font-size:12px">' . esc_html($l['desc']) . '</span>' : '') . '</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right">' . esc_html(djp_money($l['total'])) . '</td></tr>';
@@ -74,7 +76,7 @@ class DJP_Emails {
 			. '<tr><td style="background:#111;padding:26px 30px;color:#ff3b41;font-size:13px;letter-spacing:3px;text-transform:uppercase">' . esc_html($s['business_name']) . '<div style="color:#fff;font-size:22px;letter-spacing:0;text-transform:none;margin-top:6px;font-family:Georgia,serif">Invoice ' . esc_html($b['number']) . '</div></td></tr>'
 			. '<tr><td style="padding:28px 30px;color:#222;font-size:15px;line-height:1.55">' . $intro
 			. '<table width="100%" style="margin-top:22px;font-size:14px;border-collapse:collapse">' . $rows . '</table>'
-			. '<p style="text-align:center;margin:28px 0 8px"><a href="' . esc_url($link) . '" style="background:#e31b23;color:#fff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:700;display:inline-block">' . esc_html($btn) . '</a></p>'
+			. '<p style="text-align:center;margin:28px 0 8px"><a href="' . esc_url($link) . '" style="background:#e31b23;color:#fff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:700;display:inline-block">' . esc_html($btn) . '</a></p>' . $acct
 			. '</td></tr><tr><td style="padding:18px 30px;background:#faf8f4;color:#777;font-size:12px">' . esc_html($s['business_name']) . ' · ' . esc_html($s['business_phone']) . ' · ' . esc_html($s['business_email']) . '</td></tr></table></div>';
 	}
 }

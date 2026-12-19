@@ -54,10 +54,10 @@
 .djp-fields label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:700;letter-spacing:.02em;color:#d9d2c5}
 .djp-fields label em{font-weight:500;color:var(--dj-mut);font-style:normal}
 .djp-fields .w2{grid-column:1/-1}
-.djp-fields input,.djp-fields select,.djp-fields textarea{width:100%;font:500 15px/1.3 inherit;font-family:inherit;color:var(--dj-ink);background:var(--dj-card);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:13px 14px;outline:none;transition:.2s;color-scheme:dark;min-height:48px}
+.djp-fields input,.djp-fields select,.djp-fields textarea,.djp-login input{width:100%;font:500 15px/1.3 inherit;font-family:inherit;color:var(--dj-ink);background:var(--dj-card);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:13px 14px;outline:none;transition:.2s;color-scheme:dark;min-height:48px}
 .djp-fields select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dj-gold2) 50%),linear-gradient(135deg,var(--dj-gold2) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:40px}
 .djp-fields select option{background:#141317;color:#f4efe6}
-.djp-fields input:focus,.djp-fields select:focus,.djp-fields textarea:focus{border-color:var(--dj-gold);box-shadow:0 0 0 3px rgba(227,27,35,.18)}
+.djp-login input:focus,.djp-fields input:focus,.djp-fields select:focus,.djp-fields textarea:focus{border-color:var(--dj-gold);box-shadow:0 0 0 3px rgba(227,27,35,.18)}
 .djp-fields .bad,.djp-check input.bad+span{border-color:#e0605e!important;box-shadow:0 0 0 3px rgba(224,96,94,.15)}
 .djp-hours{font-size:14px;color:var(--dj-mut);min-height:1px}.djp-hours b{color:var(--dj-gold2)}
 .djp-check{flex-direction:row!important;align-items:flex-start;gap:12px!important;font-weight:500!important;font-size:14px!important;line-height:1.5;color:#d9d2c5!important;cursor:pointer}
@@ -171,3 +171,29 @@
 .djp-opt .o-hwrap{display:block;width:100%;padding:0 14px 12px;margin-top:-6px}
 .djp-opt .o-hwrap[hidden]{display:none}
 .djp-opt .o-hwrap .o-hrs{justify-content:flex-end;margin:0}
+
+/* account box (step 3) */
+.djp-acct{margin:0 0 18px}
+.djp-acct[hidden]{display:none}
+.djp-acct-in{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;background:rgba(227,27,35,.08);border:1px solid rgba(255,90,95,.28)}
+.djp-acct-in>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14.5px}
+.djp-acct-in small{color:var(--dj-mute,#999);font-size:12.5px}
+.djp-acct-in small a{color:inherit;text-decoration:underline}
+.djp-acct-av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#e31b23;color:#fff;font-weight:800;font-size:16px}
+.djp-acct-out{flex:none;background:none;border:1px solid var(--dj-line);color:var(--dj-ink);border-radius:999px;padding:9px 14px;font-family:inherit;font-weight:700;font-size:12.5px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.djp-acct-out:hover{border-color:#e31b23}
+.djp-login{margin-top:10px;padding:16px;border-radius:14px;border:1px solid var(--dj-line);background:var(--dj-card2)}
+.djp-login[hidden]{display:none}
+.djp-login-f{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.djp-login-f label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.djp-login-m{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px}
+.djp-login-m a{color:#ff5a5f;font-weight:700;text-decoration:none}
+.djp-login-err{color:#ff5a5f;font-weight:700}
+.djp-pass[hidden]{display:none}
+.djp-pass small{font-weight:500;color:var(--dj-mute,#999);font-size:12.5px}
+.djp-pw{position:relative;display:block}
+.djp-pw input{width:100%;padding-right:66px!important}
+.djp-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--dj-mute,#999);font-family:inherit;font-weight:700;font-size:12px;cursor:pointer;padding:8px}
+.djp-book input[readonly]{opacity:.75;cursor:not-allowed}
+@media (max-width:640px){.djp-login-f{grid-template-columns:1fr}.djp-acct-in{flex-wrap:wrap}.djp-acct-out{margin-left:52px}}
+@media (max-width:640px){.djp-acct-in>div{flex:1 1 calc(100% - 60px)}.djp-acct-out{margin-left:52px}}

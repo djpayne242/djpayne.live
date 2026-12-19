@@ -19,18 +19,23 @@ if (!defined('ABSPATH')) exit;
 <body class="fa">
 <header class="fa-top">
 	<div class="fa-wrap fa-top-in">
-		<a class="fa-brand" href="<?php echo esc_url($boot['site']); ?>" title="View site"><img src="<?php echo esc_url($boot['logo']); ?>" alt="Dj Payne Live" height="26"><span>Admin</span></a>
+		<a class="fa-brand" href="<?php echo esc_url($boot['site']); ?>" title="View site"><img src="<?php echo esc_url($boot['logo']); ?>" alt="Dj Payne Live" height="26"><span><?php echo $boot['owner'] ? 'Admin' : 'DJ'; ?></span></a>
 		<div class="fa-top-r">
 			<a class="fa-link" href="<?php echo esc_url($boot['site']); ?>" target="_blank" rel="noopener">View site ↗</a>
-			<a class="fa-link" href="<?php echo esc_url($boot['links']['bookings']); ?>">Bookings</a>
+			<?php if ($boot['owner']) : ?><a class="fa-link fa-hide-sm" href="<?php echo esc_url(admin_url()); ?>">WordPress</a><?php endif; ?>
 			<a class="fa-link fa-hide-sm" href="<?php echo esc_url($boot['links']['logout']); ?>">Log out</a>
 		</div>
 	</div>
 	<nav class="fa-wrap fa-tabs" aria-label="Sections">
+		<a href="#bookings" data-tab="bookings">Bookings</a>
+		<a href="#customers" data-tab="customers">Customers</a>
+		<?php if ($boot['owner']) : ?>
 		<a href="#products" data-tab="products">Products &amp; packages</a>
 		<a href="#categories" data-tab="categories">Categories</a>
 		<a href="#form" data-tab="form">Booking form</a>
 		<a href="#faq" data-tab="faq">FAQ page</a>
+		<a href="#team" data-tab="team">Team</a>
+		<?php endif; ?>
 	</nav>
 </header>
 <main class="fa-wrap" id="fa-app"><div class="fa-loading">Loading your dashboard…</div></main>

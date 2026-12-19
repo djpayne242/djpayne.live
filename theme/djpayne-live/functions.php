@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.4.0');
+define('DJL_VER', '1.5.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -231,3 +231,45 @@ add_action('admin_init', function () {
 	update_option('djl_autoupdate_v1', 1);
 });
 add_action('load-update-core.php', function () { if (!empty($_GET['force-check'])) delete_site_transient('djl_gh_release'); });
+
+/* ---------- login / account menu (header) ---------- */
+function djl_account_links() {
+	$acc = function_exists('djp_account_url') ? djp_account_url() : wp_login_url();
+	if (!is_user_logged_in()) {
+		return ['in' => false, 'login' => function_exists('djp_account_url') ? $acc : wp_login_url(home_url(add_query_arg([]))), 'register' => function_exists('djp_account_url') ? djp_account_url(['tab' => 'register']) : wp_registration_url()];
+	}
+	$u = wp_get_current_user();
+	$items = [];
+	$staff = function_exists('djp_is_staff') ? djp_is_staff() : current_user_can('manage_options');
+	if ($staff && class_exists('DJP_FrontAdmin')) $items[] = ['DJ Admin', DJP_FrontAdmin::url(), 'admin'];
+	if (current_user_can('manage_options')) $items[] = ['WordPress dashboard', admin_url(), 'wp'];
+	if (function_exists('djp_account_url')) {
+		$items[] = [$staff ? 'My account' : 'My dashboard', $acc, 'dash'];
+		if (!$staff) { $items[] = ['My bookings & invoices', $acc . '#bookings', 'inv']; $items[] = ['My details', $acc . '#details', 'me']; }
+	}
+	$items[] = ['Book a DJ', djl_book_url(), 'book'];
+	return ['in' => true, 'name' => $u->first_name ?: $u->display_name, 'initial' => strtoupper(mb_substr($u->first_name ?: $u->display_name, 0, 1)), 'role' => current_user_can('manage_options') ? 'Admin' : ($staff ? 'DJ' : 'Customer'), 'items' => $items, 'logout' => wp_logout_url(home_url('/'))];
+}
+function djl_account_menu() {
+	$a = djl_account_links();
+	if (!$a['in']) {
+		echo '<a class="acct-btn acct-login" href="' . esc_url($a['login']) . '"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Log in</span></a>';
+		return;
+	}
+	echo '<div class="acct"><button type="button" class="acct-btn acct-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="acct-menu"><span class="acct-av">' . esc_html($a['initial']) . '</span><span class="acct-name">' . esc_html($a['name']) . '</span><svg class="acct-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
+	echo '<div class="acct-menu" id="acct-menu" hidden><div class="acct-hd"><b>' . esc_html($a['name']) . '</b><small>' . esc_html($a['role']) . '</small></div>';
+	foreach ($a['items'] as $it) echo '<a href="' . esc_url($it[1]) . '" class="acct-i acct-' . esc_attr($it[2]) . '">' . esc_html($it[0]) . '</a>';
+	echo '<a href="' . esc_url($a['logout']) . '" class="acct-i acct-out">Log out</a></div></div>';
+}
+/** Login / account links inside the phone menu. */
+function djl_account_mobile() {
+	$a = djl_account_links();
+	echo '<div class="nav-acct">';
+	if (!$a['in']) { echo '<a href="' . esc_url($a['login']) . '">Log in</a><a href="' . esc_url($a['register']) . '">Create account</a>'; }
+	else {
+		echo '<span class="nav-acct-who">Signed in as <b>' . esc_html($a['name']) . '</b></span>';
+		foreach ($a['items'] as $it) if ($it[2] !== 'book' && $it[2] !== 'wp') echo '<a href="' . esc_url($it[1]) . '">' . esc_html($it[0]) . '</a>';
+		echo '<a href="' . esc_url($a['logout']) . '">Log out</a>';
+	}
+	echo '</div>';
+}

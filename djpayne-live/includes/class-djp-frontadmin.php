@@ -35,7 +35,7 @@ class DJP_FrontAdmin {
 		if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
 		do_action('litespeed_control_set_nocache', 'DJ admin');
 		if (!is_user_logged_in()) { wp_safe_redirect(wp_login_url(self::url())); exit; }
-		if (!current_user_can('manage_options')) wp_die('Only the site owner can open this page.', 'Not allowed', ['response' => 403]);
+		if (!djp_is_staff()) { wp_safe_redirect(djp_account_url()); exit; } // customers have their own dashboard
 		$boot = [
 			'rest' => esc_url_raw(rest_url('djp/v1/admin/')),
 			'nonce' => wp_create_nonce('wp_rest'),
@@ -53,7 +53,9 @@ class DJP_FrontAdmin {
 				'logout' => wp_logout_url(home_url('/')),
 			],
 			'user' => wp_get_current_user()->display_name,
+			'owner' => djp_is_owner(),
 		];
+		$boot['links']['account'] = djp_account_url();
 		include DJP_DIR . 'templates/front-admin.php';
 		exit;
 	}
@@ -61,8 +63,20 @@ class DJP_FrontAdmin {
 	/* ===================== REST ===================== */
 	public static function routes() {
 		$perm = function () { return current_user_can('manage_options'); };
+		$staff = function () { return djp_is_staff(); };
+		$sr = function ($path, $methods, $cb) use ($staff) { register_rest_route('djp/v1', '/admin/' . $path, ['methods' => $methods, 'callback' => [__CLASS__, $cb], 'permission_callback' => $staff]); };
+		// Admins and DJs
+		$sr('state', 'GET', 'state');
+		$sr('bookings', 'GET', 'bookings');
+		$sr('booking/(?P<id>\d+)/payment', 'POST', 'booking_payment');
+		$sr('booking/(?P<id>\d+)/status', 'POST', 'booking_status');
+		$sr('customers', 'GET', 'customers');
+		$sr('customer/(?P<id>\d+)/reset', 'POST', 'customer_reset');
 		$r = function ($path, $methods, $cb) use ($perm) { register_rest_route('djp/v1', '/admin/' . $path, ['methods' => $methods, 'callback' => [__CLASS__, $cb], 'permission_callback' => $perm]); };
-		$r('state', 'GET', 'state');
+		// Admins only
+		$r('team', 'GET', 'team');
+		$r('team', 'POST', 'team_add');
+		$r('team/(?P<id>\d+)', 'DELETE', 'team_remove');
 		$r('item', 'POST', 'save_item');
 		$r('item/(?P<id>\d+)', 'DELETE', 'delete_item');
 		$r('item/(?P<id>\d+)/duplicate', 'POST', 'duplicate_item');
@@ -87,7 +101,7 @@ class DJP_FrontAdmin {
 			if ($b['status'] === 'unpaid') $waiting++;
 			$owed += $b['balance'];
 		}
-		return [
+		$out = [
 			'items' => DJP_Catalog::items(null, true),
 			'categories' => DJP_Categories::tree(),
 			'settings' => $s,
@@ -96,7 +110,145 @@ class DJP_FrontAdmin {
 			'currency' => $sym,
 			'stats' => ['upcoming' => $up, 'owed' => round($owed, 2), 'waiting' => $waiting],
 			'payReady' => DJP_Woo::has_gateway(),
+			'owner' => djp_is_owner(),
 		];
+		if (!djp_is_owner()) unset($out['settings'], $out['blocked'], $out['faq']); // DJs: bookings & customers only
+		return $out;
+	}
+
+	/* ---------- bookings (admins + DJs) ---------- */
+	private static function booking_out($b) {
+		$uid = (int) get_post_meta($b['id'], '_djp_user', true);
+		return [
+			'id' => $b['id'], 'number' => $b['number'], 'status' => $b['status'], 'status_label' => DJP_Bookings::status_label($b['status']),
+			'created' => (int) $b['created'], 'source' => $b['source'] ?? 'online',
+			'client' => $b['client'], 'user' => $uid,
+			'event' => $b['event'],
+			'lines' => array_map(function ($l) { return ['label' => $l['label'], 'desc' => $l['desc'], 'total' => $l['total']]; }, $b['quote']['lines']),
+			'discounts' => $b['quote']['discounts'] ?? [], 'tax' => $b['quote']['tax'] ?? 0, 'tax_label' => $b['quote']['tax_label'] ?? '',
+			'total' => $b['quote']['total'], 'deposit' => $b['quote']['deposit'], 'paid' => $b['paid'], 'balance' => $b['balance'],
+			'payments' => array_values((array) $b['payments']),
+			'log' => array_slice(array_reverse((array) $b['log']), 0, 8),
+			'invoice' => DJP_Bookings::invoice_url($b),
+			'edit' => djp_is_owner() ? admin_url('admin.php?page=djp-new&edit=' . $b['id']) : '',
+		];
+	}
+
+	public static function bookings() {
+		$out = [];
+		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
+			$b = DJP_Bookings::get($id);
+			if ($b) $out[] = self::booking_out($b);
+		}
+		usort($out, function ($a, $b) { return strcmp($a['event']['date'] ?? '', $b['event']['date'] ?? ''); });
+		return ['bookings' => $out, 'today' => wp_date('Y-m-d')];
+	}
+
+	public static function booking_payment(WP_REST_Request $req) {
+		$id = (int) $req['id']; $b = DJP_Bookings::get($id);
+		if (!$b) return self::err('Booking not found.', 404);
+		$p = $req->get_json_params();
+		$amount = round((float) ($p['amount'] ?? 0), 2);
+		$method = sanitize_text_field($p['method'] ?? 'Cash');
+		$note = sanitize_text_field($p['note'] ?? '');
+		if ($amount <= 0) return self::err('Enter the amount received.');
+		if ($amount > $b['balance'] + 0.009) return self::err('That is more than the balance due (' . djp_money($b['balance']) . ').');
+		$who = wp_get_current_user()->display_name;
+		DJP_Bookings::add_payment($id, $amount, $method . ($note ? ' — ' . $note : ''), 'staff-' . time() . '-' . wp_rand(100, 999));
+		DJP_Bookings::log($id, 'Payment recorded by ' . $who);
+		return ['ok' => true, 'booking' => self::booking_out(DJP_Bookings::get($id))];
+	}
+
+	public static function booking_status(WP_REST_Request $req) {
+		$id = (int) $req['id']; $b = DJP_Bookings::get($id);
+		if (!$b) return self::err('Booking not found.', 404);
+		$to = sanitize_key($req->get_json_params()['status'] ?? '');
+		if ($to === 'cancelled') DJP_Bookings::set_status($id, 'cancelled');
+		elseif ($to === 'restore') DJP_Bookings::set_status($id, $b['paid'] <= 0 ? 'unpaid' : ($b['paid'] + 0.009 >= $b['quote']['total'] ? 'paid' : 'deposit'));
+		else return self::err('Unknown status.');
+		DJP_Bookings::log($id, ($to === 'cancelled' ? 'Cancelled' : 'Restored') . ' by ' . wp_get_current_user()->display_name);
+		return ['ok' => true, 'booking' => self::booking_out(DJP_Bookings::get($id))];
+	}
+
+	/* ---------- customers (admins + DJs) ---------- */
+	public static function customers() {
+		$people = []; // key: user:ID or email:addr
+		$staffIds = [];
+		foreach (get_users(['fields' => 'all']) as $u) {
+			if (djp_is_staff($u)) { $staffIds[$u->ID] = true; continue; }
+			$people['u' . $u->ID] = ['key' => 'u' . $u->ID, 'user' => $u->ID, 'first' => $u->first_name, 'last' => $u->last_name, 'name' => trim($u->first_name . ' ' . $u->last_name) ?: $u->display_name, 'email' => $u->user_email, 'phone' => DJP_Accounts::phone($u->ID), 'since' => strtotime($u->user_registered), 'bookings' => [], 'total' => 0, 'paid' => 0, 'balance' => 0, 'last' => ''];
+		}
+		$byEmail = [];
+		foreach ($people as $k => $p) $byEmail[strtolower($p['email'])] = $k;
+		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
+			$b = DJP_Bookings::get($id); if (!$b) continue;
+			$uid = (int) get_post_meta($id, '_djp_user', true);
+			$em = strtolower($b['client']['email'] ?? '');
+			if ($uid && isset($people['u' . $uid])) $k = 'u' . $uid;
+			elseif ($uid && isset($staffIds[$uid])) continue;
+			elseif ($em && isset($byEmail[$em])) $k = $byEmail[$em];
+			else {
+				$k = 'e' . md5($em ?: (string) $id);
+				if (!isset($people[$k])) { $people[$k] = ['key' => $k, 'user' => 0, 'first' => $b['client']['first'] ?? '', 'last' => $b['client']['last'] ?? '', 'name' => trim(($b['client']['first'] ?? '') . ' ' . ($b['client']['last'] ?? '')), 'email' => $b['client']['email'] ?? '', 'phone' => $b['client']['phone'] ?? '', 'since' => (int) $b['created'], 'bookings' => [], 'total' => 0, 'paid' => 0, 'balance' => 0, 'last' => '']; if ($em) $byEmail[$em] = $k; }
+			}
+			$P = &$people[$k];
+			if ($P['phone'] === '' && !empty($b['client']['phone'])) $P['phone'] = $b['client']['phone'];
+			$P['bookings'][] = ['id' => $id, 'number' => $b['number'], 'date' => $b['event']['date'] ?? '', 'type' => $b['event']['type'] ?? '', 'status' => $b['status'], 'status_label' => DJP_Bookings::status_label($b['status']), 'total' => $b['quote']['total'], 'paid' => $b['paid'], 'balance' => $b['balance'], 'invoice' => DJP_Bookings::invoice_url($b)];
+			if ($b['status'] !== 'cancelled') { $P['total'] += $b['quote']['total']; $P['paid'] += $b['paid']; $P['balance'] += $b['balance']; }
+			if (($b['event']['date'] ?? '') > $P['last']) $P['last'] = $b['event']['date'];
+			unset($P);
+		}
+		$list = array_values($people);
+		foreach ($list as &$p) { usort($p['bookings'], function ($a, $b) { return strcmp($b['date'], $a['date']); }); $p['total'] = round($p['total'], 2); $p['paid'] = round($p['paid'], 2); $p['balance'] = round($p['balance'], 2); }
+		unset($p);
+		usort($list, function ($a, $b) { return strcmp($b['last'] ?: '0', $a['last'] ?: '0') ?: ($b['since'] <=> $a['since']); });
+		return ['customers' => $list];
+	}
+
+	public static function customer_reset(WP_REST_Request $req) {
+		$u = get_userdata((int) $req['id']);
+		if (!$u || djp_is_staff($u)) return self::err('Customer not found.', 404);
+		$res = retrieve_password($u->user_login);
+		if (is_wp_error($res)) return self::err($res->get_error_message());
+		return ['ok' => true, 'message' => 'Password reset email sent to ' . $u->user_email];
+	}
+
+	/* ---------- team (admins only) ---------- */
+	private static function member($u) {
+		return ['id' => $u->ID, 'name' => $u->display_name, 'first' => $u->first_name, 'last' => $u->last_name, 'email' => $u->user_email, 'role' => djp_is_owner($u) ? 'Admin' : 'DJ', 'me' => $u->ID === get_current_user_id(), 'since' => strtotime($u->user_registered)];
+	}
+	public static function team() {
+		$out = [];
+		foreach (get_users(['role__in' => ['administrator', DJP_Accounts::ROLE]]) as $u) $out[] = self::member($u);
+		return ['team' => $out];
+	}
+	public static function team_add(WP_REST_Request $req) {
+		$p = $req->get_json_params();
+		$first = sanitize_text_field($p['first'] ?? ''); $last = sanitize_text_field($p['last'] ?? ''); $email = sanitize_email($p['email'] ?? '');
+		if ($first === '') return self::err('Enter the DJ\'s first name.');
+		if (!is_email($email)) return self::err('Enter a valid email.');
+		$u = get_user_by('email', $email);
+		if ($u) {
+			if (djp_is_owner($u)) return self::err('That person is already an admin.');
+			$u->set_role(DJP_Accounts::ROLE);
+			$msg = $u->display_name . ' can now use DJ Admin (they log in with their existing password).';
+		} else {
+			$base = sanitize_user(strtolower($first . ($last ? '.' . $last : '')), true) ?: 'dj';
+			$login = $base; $n = 1; while (username_exists($login)) $login = $base . (++$n);
+			$id = wp_insert_user(['user_login' => $login, 'user_email' => $email, 'user_pass' => wp_generate_password(20), 'first_name' => $first, 'last_name' => $last, 'display_name' => trim($first . ' ' . $last), 'role' => DJP_Accounts::ROLE]);
+			if (is_wp_error($id)) return self::err($id->get_error_message());
+			wp_new_user_notification($id, null, 'user'); // email with a link to set their password
+			$u = get_userdata($id);
+			$msg = 'DJ added — ' . $email . ' was emailed a link to set a password.';
+		}
+		return ['ok' => true, 'message' => $msg, 'member' => self::member($u)];
+	}
+	public static function team_remove(WP_REST_Request $req) {
+		$u = get_userdata((int) $req['id']);
+		if (!$u) return self::err('Not found.', 404);
+		if (djp_is_owner($u)) return self::err('Admins can\'t be removed here — use WordPress → Users.');
+		$u->set_role(DJP_Accounts::customer_role());
+		return ['ok' => true];
 	}
 
 	private static function err($msg, $status = 400) { return new WP_Error('djp_admin', $msg, ['status' => $status]); }

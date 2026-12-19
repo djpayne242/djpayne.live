@@ -4,7 +4,7 @@
   var B = window.DJP_FA, app = document.getElementById('fa-app');
   var S = null; // state from the server
   var dirty = { form: false, faq: false };
-  var view = { tab: 'products', q: '', kind: '', cat: '' };
+  var view = { tab: 'bookings', q: '', kind: '', cat: '', bf: 'upcoming', bq: '', cq: '' };
   var KINDS = { package: 'Package', service: 'Service', addon: 'Add-on' };
 
   /* ---------- helpers ---------- */
@@ -47,7 +47,8 @@
 
   /* ---------- tabs ---------- */
   function setTab(t) {
-    if (!/^(products|categories|form|faq)$/.test(t)) t = 'products';
+    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team)$/ : /^(bookings|customers)$/;
+    if (!ok.test(t)) t = 'bookings';
     view.tab = t;
     $$('.fa-tabs a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); });
     render();
@@ -58,10 +59,190 @@
   function render() {
     if (!S) return;
     var stats = '<div class="fa-stats"><div><small>Confirmed upcoming</small><b>' + S.stats.upcoming + '</b></div><div><small>Awaiting payment</small><b>' + S.stats.waiting + '</b></div><div><small>Outstanding</small><b>' + money(S.stats.owed) + '</b></div>' +
-      '<a class="fa-stat-link" href="' + esc(B.links.newInvoice) + '">+ New invoice</a></div>';
-    var warn = S.payReady ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
+      (B.owner ? '<a class="fa-stat-link" href="' + esc(B.links.newInvoice) + '">+ New invoice</a>' : '') + '</div>';
+    var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
     app.innerHTML = stats + warn + '<div id="fa-view"></div>';
-    ({ products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq })[view.tab]();
+    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq })[view.tab]();
+  }
+
+  /* =================== shared bits =================== */
+  var STATUS = { unpaid: 'Awaiting payment', deposit: 'Deposit paid', paid: 'Paid in full', cancelled: 'Cancelled' };
+  function pill(st, label) { return '<span class="fa-pill p-' + esc(st) + '">' + esc(label || STATUS[st] || st) + '</span>'; }
+  function fdate(d) { if (!d) return 'No date'; var x = new Date(d + 'T12:00:00'); return x.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }); }
+  function ftime(t) { if (!t) return ''; var p = t.split(':'), h = +p[0], ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + p[1] + ' ' + ap; }
+  function fts(t) { return t ? new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
+  function sheet(title, body, foot) {
+    var m = document.createElement('div'); m.className = 'fa-modal';
+    m.innerHTML = '<div class="fa-sheet" role="dialog" aria-modal="true"><div class="fa-sheet-hd"><h2>' + title + '</h2><button type="button" class="fa-x" data-act="close" aria-label="Close">×</button></div><div class="fa-sheet-bd">' + body + '</div>' + (foot ? '<div class="fa-sheet-ft">' + foot + '</div>' : '') + '</div>';
+    document.body.appendChild(m); document.body.classList.add('fa-noscroll');
+    m.close = function () { m.remove(); document.body.classList.remove('fa-noscroll'); document.removeEventListener('keydown', esck); };
+    function esck(e) { if (e.key === 'Escape') m.close(); }
+    document.addEventListener('keydown', esck);
+    m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-act=close]')) m.close(); });
+    return m;
+  }
+  function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Link copied'); }).catch(function () { prompt('Copy this link:', text); }); }
+
+  /* =================== BOOKINGS =================== */
+  var BK = null;
+  function loadBookings(force) { if (BK && !force) return Promise.resolve(BK); return api('bookings').then(function (r) { BK = r; return r; }); }
+  function bookingFilter(b, f, today) {
+    var d = b.event.date || '';
+    if (f === 'upcoming') return b.status !== 'cancelled' && d >= today;
+    if (f === 'unpaid') return b.status !== 'cancelled' && b.balance > 0;
+    if (f === 'paid') return b.status === 'paid';
+    if (f === 'past') return b.status !== 'cancelled' && d && d < today;
+    if (f === 'cancelled') return b.status === 'cancelled';
+    return true;
+  }
+  function renderBookings() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>Bookings</h1><p>Every booking and invoice. Open one to see the details, record a cash or bank payment, or cancel it.</p></div></div><div class="fa-loading">Loading bookings…</div>';
+    loadBookings().then(function (R) { drawBookings(v, R); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load bookings: ' + e.message; });
+  }
+  function drawBookings(v, R) {
+    var today = R.today, all = R.bookings;
+    var F = [['upcoming', 'Upcoming'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    var chips = F.map(function (x) { return '<button type="button" class="fa-chip' + (view.bf === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + ' <em>' + all.filter(function (b) { return bookingFilter(b, x[0], today); }).length + '</em></button>'; }).join('');
+    var q = view.bq.toLowerCase();
+    var list = all.filter(function (b) {
+      if (!bookingFilter(b, view.bf, today)) return false;
+      if (q && (b.number + ' ' + b.client.first + ' ' + b.client.last + ' ' + b.client.email + ' ' + b.client.phone + ' ' + (b.event.type || '') + ' ' + (b.event.venue || '')).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    if (view.bf === 'past' || view.bf === 'all' || view.bf === 'cancelled') list = list.slice().reverse();
+    var rows = list.map(function (b) {
+      var e = b.event;
+      return '<div class="fa-row fa-bk" data-id="' + b.id + '"><div class="fa-cal">' + (e.date ? '<b>' + new Date(e.date + 'T12:00:00').getDate() + '</b><span>' + new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' }) + '</span>' : '<b>—</b>') + '</div>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + '</b>' +
+        '<span class="fa-meta"><span>' + esc(e.type || 'Event') + '</span><span>' + esc(fdate(e.date)) + (e.start ? ' · ' + esc(ftime(e.start)) : '') + '</span>' + (e.venue ? '<span>' + esc(e.venue) + '</span>' : '') + '<span>' + esc(b.number) + '</span></span></button>' +
+        '<div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status === 'cancelled' ? '' : (b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '<small class="ok">Paid</small>')) + '</div>' +
+        '<button type="button" class="fa-btn sm" data-act="open">Open</button></div>';
+    }).join('');
+    v.innerHTML = v.querySelector('.fa-head').outerHTML +
+      '<div class="fa-tools"><div class="fa-chips">' + chips + '</div><div class="fa-filters"><input type="search" class="fa-in" placeholder="Search name, email, invoice…" value="' + esc(view.bq) + '" data-f="bq"></div></div>' +
+      '<div class="fa-list">' + (rows || '<div class="fa-empty">No bookings here.</div>') + '</div>';
+    v.onclick = function (e) {
+      var c = e.target.closest('[data-bf]'); if (c) { view.bf = c.dataset.bf; drawBookings(v, R); return; }
+      var row = e.target.closest('.fa-bk'); if (row && e.target.closest('[data-act=open]')) openBooking(all.filter(function (b) { return b.id === +row.dataset.id; })[0]);
+    };
+    var qi = v.querySelector('[data-f=bq]'); qi.oninput = function () { view.bq = qi.value; var pos = qi.selectionStart; drawBookings(v, R); var n = v.querySelector('[data-f=bq]'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  function openBooking(b) {
+    var e = b.event, c = b.client;
+    var lines = b.lines.map(function (l) { return '<div class="fa-li"><span><b>' + esc(l.label) + '</b>' + (l.desc ? '<small>' + esc(l.desc) + '</small>' : '') + '</span><span>' + money(l.total) + '</span></div>'; }).join('') +
+      (b.discounts || []).map(function (d) { return '<div class="fa-li ok"><span>' + esc(d.label) + '</span><span>-' + money(d.amount) + '</span></div>'; }).join('') +
+      (b.tax > 0 ? '<div class="fa-li"><span>' + esc(b.tax_label) + '</span><span>' + money(b.tax) + '</span></div>' : '') +
+      '<div class="fa-li tot"><span>Total</span><span>' + money(b.total) + '</span></div><div class="fa-li"><span>Paid</span><span>' + money(b.paid) + '</span></div><div class="fa-li ' + (b.balance > 0 ? 'due' : '') + '"><span>Balance</span><span>' + money(b.balance) + '</span></div>';
+    var pays = b.payments.length ? b.payments.map(function (p) { return '<div class="fa-li"><span>' + esc(fts(p.t)) + ' · ' + esc(p.method) + '</span><span>' + money(p.amount) + '</span></div>'; }).join('') : '<p class="fa-hint">No payments yet.</p>';
+    var canPay = b.status !== 'cancelled' && b.balance > 0;
+    var body = '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
+      '<div class="fa-cols"><div class="fa-card"><h3>Client</h3><p><b>' + esc(c.first + ' ' + c.last) + '</b><br><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></p></div>' +
+      '<div class="fa-card"><h3>Event</h3><p><b>' + esc(e.type || 'Event') + '</b><br>' + esc(fdate(e.date)) + (e.start ? '<br>' + esc(ftime(e.start)) + ' – ' + esc(ftime(e.end)) + (e.hours ? ' (' + num(e.hours) + ' hrs)' : '') : '') + (e.guests ? '<br>' + esc(e.guests) + ' guests' : '') + (e.venue || e.address ? '<br>' + esc([e.venue, e.address, e.city].filter(Boolean).join(', ')) : '') + '</p></div></div>' +
+      (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
+      '<div class="fa-card"><h3>Invoice</h3>' + lines + '</div>' +
+      '<div class="fa-card"><h3>Payments</h3>' + pays +
+      (canPay ? '<form class="fa-pay" novalidate><b>Record a payment</b><div class="fa-pay-f"><label>Amount<input class="fa-in" name="amount" inputmode="decimal" value="' + b.balance.toFixed(2) + '"></label><label>Method<select class="fa-in" name="method"><option>Cash</option><option>Bank transfer</option><option>Card (in person)</option><option>Cheque</option><option>Other</option></select></label><label>Note<input class="fa-in" name="note" placeholder="Optional"></label><button class="fa-btn red" type="submit">Record</button></div></form>' : '') + '</div>' +
+      (b.log && b.log.length ? '<details class="fa-log"><summary>History</summary>' + b.log.map(function (l) { return '<div><span>' + esc(fts(l.t)) + '</span> ' + esc(l.m) + '</div>'; }).join('') + '</details>' : '');
+    var foot = '<a class="fa-btn" href="' + esc(b.invoice) + '" target="_blank" rel="noopener">View invoice ↗</a><button type="button" class="fa-btn ghost" data-act="copy">Copy invoice link</button>' +
+      (b.edit ? '<a class="fa-btn ghost" href="' + esc(b.edit) + '">Edit invoice</a>' : '') +
+      '<span style="flex:1"></span>' + (b.status === 'cancelled' ? '<button type="button" class="fa-btn" data-act="restore">Restore booking</button>' : '<button type="button" class="fa-btn danger" data-act="cancel">Cancel booking</button>');
+    var m = sheet(esc(c.first + ' ' + c.last) + ' · ' + esc(e.type || 'Event'), body, foot);
+    function updated(nb) {
+      var i = BK.bookings.findIndex(function (x) { return x.id === nb.id; }); if (i > -1) BK.bookings[i] = nb;
+      m.close(); openBooking(nb); if (view.tab === 'bookings') drawBookings($('#fa-view'), BK);
+      api('state').then(function (r) { S.stats = r.stats; var st = $('.fa-stats'); if (st) { var bs = st.querySelectorAll('b'); bs[0].textContent = r.stats.upcoming; bs[1].textContent = r.stats.waiting; bs[2].textContent = money(r.stats.owed); } });
+      CU = null;
+    }
+    m.addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-act=copy]')) copy(b.invoice);
+      var st = ev.target.closest('[data-act=cancel],[data-act=restore]');
+      if (st) {
+        var to = st.dataset.act === 'cancel' ? 'cancelled' : 'restore';
+        if (to === 'cancelled' && !confirm('Cancel ' + b.number + ' for ' + c.first + ' ' + c.last + '? The date frees up. Payments are not refunded automatically.')) return;
+        st.disabled = true;
+        api('booking/' + b.id + '/status', 'POST', { status: to }).then(function (r) { toast(to === 'cancelled' ? 'Booking cancelled' : 'Booking restored'); updated(r.booking); }).catch(function (er) { st.disabled = false; fail(er); });
+      }
+    });
+    var pf = m.querySelector('.fa-pay');
+    if (pf) pf.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var amt = parseFloat(String(pf.amount.value).replace(/[^0-9.]/g, ''));
+      if (!(amt > 0)) { toast('Enter the amount received', true); pf.amount.focus(); return; }
+      var btn = pf.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
+      api('booking/' + b.id + '/payment', 'POST', { amount: amt, method: pf.method.value, note: pf.note.value }).then(function (r) { toast('Payment of ' + money(amt) + ' recorded'); updated(r.booking); })
+        .catch(function (er) { btn.disabled = false; btn.textContent = 'Record'; fail(er); });
+    });
+  }
+
+  /* =================== CUSTOMERS =================== */
+  var CU = null;
+  function renderCustomers() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>Customers</h1><p>Everyone with an account or a booking — their contact details, bookings and what they owe.</p></div></div><div class="fa-loading">Loading customers…</div>';
+    (CU ? Promise.resolve(CU) : api('customers').then(function (r) { CU = r.customers; return CU; })).then(function (list) { drawCustomers(v, list); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load customers: ' + e.message; });
+  }
+  function drawCustomers(v, all) {
+    var q = view.cq.toLowerCase();
+    var list = all.filter(function (p) { return !q || (p.name + ' ' + p.email + ' ' + p.phone).toLowerCase().indexOf(q) > -1; });
+    var owed = all.reduce(function (a, p) { return a + p.balance; }, 0), acc = all.filter(function (p) { return p.user; }).length;
+    var rows = list.map(function (p, i) {
+      return '<div class="fa-row fa-cu" data-i="' + all.indexOf(p) + '"><span class="fa-av">' + esc((p.first || p.name || p.email || '?').charAt(0).toUpperCase()) + '</span>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(p.name || p.email) + (p.user ? ' <span class="fa-tag ok">Account</span>' : ' <span class="fa-tag">Guest</span>') + '</b>' +
+        '<span class="fa-meta"><span>' + esc(p.email) + '</span>' + (p.phone ? '<span>' + esc(p.phone) + '</span>' : '') + '<span>' + p.bookings.length + ' booking' + (p.bookings.length === 1 ? '' : 's') + '</span>' + (p.last ? '<span>Last event ' + esc(fdate(p.last)) + '</span>' : '') + '</span></button>' +
+        '<div class="fa-amt"><b>' + money(p.paid) + '</b><small' + (p.balance > 0 ? ' class="due">' + money(p.balance) + ' due' : '>paid') + '</small></div>' +
+        '<button type="button" class="fa-btn sm" data-act="open">View</button></div>';
+    }).join('');
+    v.innerHTML = v.querySelector('.fa-head').outerHTML +
+      '<div class="fa-tools"><div class="fa-chips"><span class="fa-chip on">' + all.length + ' customers</span><span class="fa-chip">' + acc + ' with accounts</span><span class="fa-chip">' + money(owed) + ' outstanding</span></div><div class="fa-filters"><input type="search" class="fa-in" placeholder="Search name, email, phone…" value="' + esc(view.cq) + '" data-f="cq"></div></div>' +
+      '<div class="fa-list">' + (rows || '<div class="fa-empty">No customers yet — they appear here when someone creates an account or books.</div>') + '</div>';
+    v.onclick = function (e) { var row = e.target.closest('.fa-cu'); if (row && e.target.closest('[data-act=open]')) openCustomer(all[+row.dataset.i]); };
+    var qi = v.querySelector('[data-f=cq]'); qi.oninput = function () { view.cq = qi.value; var pos = qi.selectionStart; drawCustomers(v, all); var n = v.querySelector('[data-f=cq]'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  function openCustomer(p) {
+    var bks = p.bookings.length ? p.bookings.map(function (b) {
+      return '<div class="fa-row fa-cbk" data-id="' + b.id + '"><button type="button" class="fa-row-main" data-act="bk"><b>' + esc(b.type || 'Event') + ' ' + pill(b.status, b.status_label) + '</b><span class="fa-meta"><span>' + esc(fdate(b.date)) + '</span><span>' + esc(b.number) + '</span></span></button><div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status !== 'cancelled' && b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '') + '</div><a class="fa-btn sm" href="' + esc(b.invoice) + '" target="_blank" rel="noopener">Invoice ↗</a></div>';
+    }).join('') : '<p class="fa-hint">No bookings yet.</p>';
+    var body = '<div class="fa-cols"><div class="fa-card"><h3>Contact</h3><p><b>' + esc(p.name) + '</b><br><a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' + (p.phone ? '<br><a href="tel:' + esc(p.phone) + '">' + esc(p.phone) + '</a>' : '') + '</p><p class="fa-hint">' + (p.user ? 'Account since ' + esc(fts(p.since)) : 'Booked as a guest (no account)') + '</p></div>' +
+      '<div class="fa-card"><h3>Totals</h3><div class="fa-li"><span>Booked</span><span>' + money(p.total) + '</span></div><div class="fa-li"><span>Paid</span><span>' + money(p.paid) + '</span></div><div class="fa-li ' + (p.balance > 0 ? 'due' : '') + '"><span>Balance</span><span>' + money(p.balance) + '</span></div></div></div>' +
+      '<div class="fa-card"><h3>Bookings</h3><div class="fa-list">' + bks + '</div></div>';
+    var foot = '<a class="fa-btn" href="mailto:' + esc(p.email) + '">Email</a>' + (p.phone ? '<a class="fa-btn ghost" href="tel:' + esc(p.phone) + '">Call</a>' : '') + (p.user ? '<span style="flex:1"></span><button type="button" class="fa-btn ghost" data-act="reset">Send password reset</button>' : '');
+    var m = sheet(esc(p.name || p.email), body, foot);
+    m.addEventListener('click', function (e) {
+      var r = e.target.closest('[data-act=reset]');
+      if (r) { r.disabled = true; api('customer/' + p.user + '/reset', 'POST', {}).then(function (x) { toast(x.message); }).catch(fail).then(function () { r.disabled = false; }); }
+      var bk = e.target.closest('[data-act=bk]');
+      if (bk) { var id = +bk.closest('.fa-cbk').dataset.id; loadBookings().then(function (R) { var b = R.bookings.filter(function (x) { return x.id === id; })[0]; if (b) { m.close(); openBooking(b); } }); }
+    });
+  }
+
+  /* =================== TEAM =================== */
+  function renderTeam() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>Team</h1><p>DJs can log in to DJ Admin to see bookings and customers and record payments. Only admins can change products, the booking form, the FAQ and the team.</p></div></div>' +
+      '<form class="fa-card fa-team-add" novalidate><h2>Add a DJ</h2><div class="fa-grid"><label>First name<input class="fa-in" name="first" required></label><label>Last name<input class="fa-in" name="last"></label><label class="w2">Email<input class="fa-in" type="email" name="email" required><small>They get an email with a link to set their password.</small></label></div><p style="margin:14px 0 0"><button class="fa-btn red" type="submit">Add DJ</button></p></form>' +
+      '<h2 class="fa-h2">People who can open DJ Admin</h2><div class="fa-list" id="fa-team"><div class="fa-loading">Loading…</div></div>';
+    function draw(team) {
+      $('#fa-team').innerHTML = team.map(function (u) {
+        return '<div class="fa-row" data-id="' + u.id + '"><span class="fa-av">' + esc((u.first || u.name || '?').charAt(0).toUpperCase()) + '</span><div class="fa-row-main" style="cursor:default"><b>' + esc(u.name) + ' <span class="fa-tag ' + (u.role === 'Admin' ? 'red' : 'ok') + '">' + u.role + '</span>' + (u.me ? ' <span class="fa-tag">You</span>' : '') + '</b><span class="fa-meta"><span>' + esc(u.email) + '</span></span></div>' +
+          (u.role === 'DJ' ? '<button type="button" class="fa-btn sm danger" data-act="rm">Remove access</button>' : '') + '</div>';
+      }).join('') || '<div class="fa-empty">No one yet.</div>';
+    }
+    var team = [];
+    api('team').then(function (r) { team = r.team; draw(team); }).catch(fail);
+    var f = $('.fa-team-add', v);
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = $('[type=submit]', f); btn.disabled = true; btn.textContent = 'Adding…';
+      api('team', 'POST', { first: f.first.value.trim(), last: f.last.value.trim(), email: f.email.value.trim() }).then(function (r) { toast(r.message); f.reset(); team = team.filter(function (x) { return x.id !== r.member.id; }).concat([r.member]); draw(team); CU = null; })
+        .catch(fail).then(function () { btn.disabled = false; btn.textContent = 'Add DJ'; });
+    });
+    v.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act=rm]'); if (!b) return;
+      var id = +b.closest('.fa-row').dataset.id, u = team.filter(function (x) { return x.id === id; })[0];
+      if (!confirm('Remove DJ Admin access for ' + u.name + '? Their login becomes a normal customer account.')) return;
+      api('team/' + id, 'DELETE').then(function () { toast(u.name + ' no longer has DJ Admin access'); team = team.filter(function (x) { return x.id !== id; }); draw(team); CU = null; }).catch(fail);
+    });
   }
 
   /* =================== PRODUCTS =================== */
@@ -259,6 +440,7 @@
     v.innerHTML = '<div class="fa-head"><div><h1>Booking form</h1><p>Control what customers fill in, deposits, discounts and which dates can be booked.</p></div><a class="fa-btn" href="' + esc(B.links.book) + '" target="_blank" rel="noopener">Preview form ↗</a></div>' +
       '<form id="fa-form" class="fa-cards" novalidate>' +
       '<section class="fa-card"><h2>Form fields</h2><div class="fa-grid">' +
+      '<div class="w2 fa-swbox">' + sw('require_account', +s.require_account, 'Customers must create an account to book', 'They get a dashboard with their bookings, invoices and payments. Turn off to allow guest bookings.') + '</div>' +
       '<div class="w2 fa-swbox">' + sw('f_guests', +s.f_guests, 'Ask for number of guests') + sw('f_venue', +s.f_venue, 'Ask for venue and address') + sw('f_address_req', +s.f_address_req, 'Address is required', 'Only when venue & address is on') + sw('f_notes', +s.f_notes, 'Show "Anything we should know?" notes box') + '</div>' +
       area('event_types', 'Event types', 6, '(one per line — shown in the Event type menu)') + area('form_intro', 'Message at the top of the form', 2, '(optional, e.g. a holiday special)') + '</div></section>' +
       '<section class="fa-card"><h2>Deposits, discounts &amp; tax</h2><div class="fa-grid">' +
@@ -331,6 +513,6 @@
       if ((dirty.form && view.tab === 'form') || (dirty.faq && view.tab === 'faq')) { if (!confirm('You have unsaved changes. Leave without saving?')) { e.preventDefault(); return; } dirty.form = dirty.faq = false; }
     });
   });
-  api('state').then(function (r) { S = r; setTab(location.hash.slice(1) || 'products'); })
+  api('state').then(function (r) { S = r; setTab(location.hash.slice(1) || 'bookings'); })
     .catch(function (e) { app.innerHTML = '<div class="fa-empty">Could not load: ' + esc(e.message) + ' <button class="fa-btn" onclick="location.reload()">Try again</button></div>'; });
 })();

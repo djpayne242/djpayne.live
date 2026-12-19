@@ -26,6 +26,7 @@ class DJP_Invoice {
 		if (!$b) { status_header(404); nocache_headers(); wp_die('This invoice link is not valid. Please contact us for a new link.', 'Invoice not found', ['response' => 404]); }
 		nocache_headers();
 		header('X-Robots-Tag: noindex, nofollow');
+		if (class_exists('DJP_Accounts')) DJP_Accounts::claim($b);
 
 		if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['djp_pay'])) {
 			$mode = sanitize_key($_POST['djp_pay']);

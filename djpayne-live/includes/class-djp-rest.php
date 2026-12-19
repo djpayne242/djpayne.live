@@ -68,6 +68,11 @@ class DJP_REST {
 		$cl = (array) ($p['client'] ?? []);
 		$ev = (array) ($p['event'] ?? []);
 		$client = ['first' => $t('first', $cl), 'last' => $t('last', $cl), 'email' => sanitize_email($cl['email'] ?? ''), 'phone' => $t('phone', $cl)];
+		// Accounts: logged-in customers book under their account email; others create an account here (when required, or when they choose a password).
+		$uid = get_current_user_id();
+		if ($uid) $client['email'] = wp_get_current_user()->user_email;
+		$pass = $uid ? '' : (string) ($p['password'] ?? '');
+		$needAccount = !$uid && (DJP_Settings::get('require_account') || $pass !== '');
 		$event = [
 			'type' => $t('type', $ev), 'date' => $t('date', $ev), 'start' => $t('start', $ev), 'end' => $t('end', $ev),
 			'guests' => (int) ($ev['guests'] ?? 0) ?: '', 'venue' => $t('venue', $ev), 'address' => $t('address', $ev), 'city' => $t('city', $ev),
@@ -78,6 +83,10 @@ class DJP_REST {
 		if ($client['last'] === '') $errors['last'] = 'Last name is required.';
 		if (!is_email($client['email'])) $errors['email'] = 'A valid email is required.';
 		if (strlen(preg_replace('/\D/', '', $client['phone'])) < 7) $errors['phone'] = 'A valid phone number is required.';
+		if ($needAccount && empty($errors['email']) && email_exists($client['email'])) {
+			return new WP_Error('djp_account_exists', 'You already have an account with this email — log in to finish your booking.', ['status' => 422, 'fields' => ['email' => 'exists']]);
+		}
+		if ($needAccount && strlen($pass) < 8) $errors['password'] = 'Create a password with at least 8 characters for your account.';
 		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $event['date'])) $errors['date'] = 'Choose your event date.';
 		else {
 			$min = self::public_settings()['min_date'];
@@ -91,9 +100,14 @@ class DJP_REST {
 		if (!$items) $errors['items'] = 'Choose at least one package, service or add-on.';
 		if ($errors) return new WP_Error('djp_invalid', reset($errors), ['status' => 422, 'fields' => $errors]);
 
+		if ($needAccount) {
+			$uid = DJP_Accounts::create_customer($client['first'], $client['last'], $client['email'], $client['phone'], $pass);
+			if (is_wp_error($uid)) return new WP_Error($uid->get_error_code(), $uid->get_error_message(), ['status' => 422, 'fields' => ['password' => 1]]);
+			DJP_Accounts::log_in($uid, true);
+		}
 		$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => ['newclient' => !empty($p['newclient'])], 'source' => 'online']);
 		if (is_wp_error($id)) return new WP_Error($id->get_error_code(), $id->get_error_message(), ['status' => 422]);
 		$b = DJP_Bookings::get($id);
-		return ['ok' => true, 'number' => $b['number'], 'total' => $b['quote']['total'], 'deposit' => $b['quote']['deposit'], 'invoice' => DJP_Bookings::invoice_url($b)];
+		return ['ok' => true, 'number' => $b['number'], 'total' => $b['quote']['total'], 'deposit' => $b['quote']['deposit'], 'invoice' => DJP_Bookings::invoice_url($b), 'account' => is_user_logged_in() ? djp_account_url() : ''];
 	}
 }

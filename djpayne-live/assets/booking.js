@@ -179,6 +179,8 @@
       if (!val('last')) return ['Enter your last name.', 'last'];
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) return ['Enter a valid email — your invoice is sent there.', 'email'];
       if (val('phone').replace(/\D/g, '').length < 7) return ['Enter a phone number we can reach you on.', 'phone'];
+      if (!D.user && D.requireAccount && (form.elements.password.value || '').length < 8) return ['Create a password with at least 8 characters for your account — or tap "I have an account" to log in.', 'password'];
+      if (!D.user && !D.requireAccount && form.elements.password.value && form.elements.password.value.length < 8) return ['Your password needs at least 8 characters (or leave it empty).', 'password'];
       if (!val('agree')) return ['Please agree to the booking terms.', 'agree'];
     }
     return null;
@@ -205,15 +207,17 @@
     Object.keys(state.picks).forEach(function (id) { var it = byId[id], p = { id: +id, qty: state.picks[id] }; if (it && it.unit === 'hour') p.hours = itemH(it); picks.push(p); });
     var body = {
       items: picks, newclient: val('newclient'), website: val('website'),
-      client: { first: val('first'), last: val('last'), email: val('email'), phone: val('phone') },
+      client: { first: val('first'), last: val('last'), email: val('email'), phone: val('phone') }, password: D.user ? '' : form.elements.password.value,
       event: { type: val('type'), date: val('date'), start: val('start'), end: val('end'), guests: val('guests'), venue: val('venue'), address: val('address'), city: val('city'), notes: val('notes') }
     };
-    fetch(D.rest + 'book', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': D.nonce }, credentials: 'same-origin', body: JSON.stringify(body) })
+    var hdr = { 'Content-Type': 'application/json' }; if (D.user) hdr['X-WP-Nonce'] = D.nonce; // visitors' pages may be cached, so only logged-in users send a nonce
+    fetch(D.rest + 'book', { method: 'POST', headers: hdr, credentials: 'same-origin', body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (res.ok && res.j.invoice) { root.classList.add('done'); window.location.href = res.j.invoice; return; }
+        if (res.ok && res.j.invoice) { root.classList.add('done'); try { sessionStorage.removeItem(SKEY); } catch (e) {} window.location.href = res.j.invoice; return; }
+        if (res.j && res.j.code === 'djp_account_exists') { showErr(res.j.message, 'email'); openLogin(val('email')); btns.forEach(function (b) { b.disabled = false; b.textContent = 'Get my invoice'; }); return; }
         var f = res.j && res.j.data && res.j.data.fields ? Object.keys(res.j.data.fields)[0] : null;
-        var stepOf = { items: 1, type: 2, date: 2, start: 2, address: 2, first: 3, last: 3, email: 3, phone: 3 };
+        var stepOf = { items: 1, type: 2, date: 2, start: 2, address: 2, first: 3, last: 3, email: 3, phone: 3, password: 3 };
         if (f && stepOf[f] && stepOf[f] !== state.step) go(stepOf[f]);
         showErr((res.j && res.j.message) || 'Something went wrong — please try again.', f === 'items' ? null : f);
         btns.forEach(function (b) { b.disabled = false; b.textContent = 'Get my invoice'; });
@@ -240,6 +244,74 @@
     form.elements[k].value = v;
   });
 
+  /* ---------- accounts ---------- */
+  var SKEY = 'djp_book_v1', KEEP = ['type', 'date', 'start', 'end', 'guests', 'venue', 'address', 'city', 'notes', 'first', 'last', 'phone', 'email'];
+  function saveState() {
+    var f = {}; KEEP.forEach(function (k) { if (form.elements[k]) f[k] = form.elements[k].value; });
+    f.newclient = val('newclient');
+    try { sessionStorage.setItem(SKEY, JSON.stringify({ pkg: state.pkg, picks: state.picks, hrs: state.hrs, tset: state.tset, step: state.step, f: f })); } catch (e) {}
+  }
+  function restoreState() {
+    var raw; try { raw = sessionStorage.getItem(SKEY); sessionStorage.removeItem(SKEY); } catch (e) {}
+    if (!raw) return 0;
+    var o; try { o = JSON.parse(raw); } catch (e) { return 0; }
+    state.pkg = o.pkg && byId[o.pkg] ? o.pkg : null; state.picks = {}; state.hrs = o.hrs || {}; state.tset = !!o.tset;
+    Object.keys(o.picks || {}).forEach(function (id) { if (byId[id]) state.picks[id] = o.picks[id]; });
+    Object.keys(o.f || {}).forEach(function (k) {
+      var el = form.elements[k]; if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!o.f[k];
+      else if (!(D.user && k === 'email') && o.f[k] !== '') el.value = o.f[k];
+    });
+    return o.step || 1;
+  }
+  var acct = root.querySelector('.djp-acct'), pass = root.querySelector('.djp-pass');
+  function openLogin(email) {
+    var box = acct.querySelector('.djp-login'); if (!box) return;
+    box.hidden = false; var e = box.querySelector('[data-l=login]'); if (email) e.value = email;
+    (email ? box.querySelector('[data-l=password]') : e).focus();
+  }
+  if (D.user) {
+    acct.hidden = false;
+    acct.innerHTML = '<div class="djp-acct-in"><span class="djp-acct-av">' + esc((D.user.first || D.user.name || '?').charAt(0).toUpperCase()) + '</span>' +
+      '<div>Booking as <b>' + esc(D.user.name || D.user.email) + '</b><small>' + esc(D.user.email) + ' · saved to <a href="' + esc(D.accountUrl) + '">your account</a></small></div>' +
+      '<a class="djp-acct-out" href="' + esc(D.logoutUrl) + '">Not you?</a></div>';
+    ['first', 'last', 'email', 'phone'].forEach(function (k) { if (form.elements[k] && D.user[k] && !form.elements[k].value) form.elements[k].value = D.user[k]; });
+    form.elements.email.readOnly = true; form.elements.email.title = 'Your account email';
+  } else {
+    acct.hidden = false; pass.hidden = false;
+    if (!D.requireAccount) {
+      pass.querySelector('.djp-pass-l').textContent = 'Create a password (optional)';
+      pass.querySelector('small').textContent = 'Add one to save this booking to a free account where you can see your invoices and pay online.';
+    }
+    acct.innerHTML = '<div class="djp-acct-in"><span class="djp-acct-av">★</span><div><b>' + (D.requireAccount ? 'Your free account is created with this booking.' : 'Save your booking to an account.') + '</b>' +
+      '<small>See your bookings and invoices and pay online anytime.</small></div><button type="button" class="djp-acct-out" data-act="login">I have an account</button></div>' +
+      '<div class="djp-login" hidden><div class="djp-login-f">' +
+      '<label>Email<input type="text" data-l="login" autocomplete="username"></label>' +
+      '<label>Password<span class="djp-pw"><input type="password" data-l="password" autocomplete="current-password"><button type="button" class="djp-eye" aria-label="Show password">Show</button></span></label>' +
+      '<button type="button" class="djp-btn gold" data-act="dologin">Log in</button></div>' +
+      '<div class="djp-login-m"><a href="' + esc(D.lostUrl) + '" target="_blank" rel="noopener">Forgot password?</a><span class="djp-login-err" role="alert"></span></div></div>';
+    acct.querySelector('[data-act=login]').addEventListener('click', function () { var b = acct.querySelector('.djp-login'); if (b.hidden) openLogin(val('email')); else b.hidden = true; });
+    var doLogin = function () {
+      var box = acct.querySelector('.djp-login'), btn = box.querySelector('[data-act=dologin]'), er = box.querySelector('.djp-login-err');
+      var l = box.querySelector('[data-l=login]').value.trim(), p = box.querySelector('[data-l=password]').value;
+      if (!l || !p) { er.textContent = 'Enter your email and password.'; return; }
+      btn.disabled = true; btn.textContent = 'Logging in…'; er.textContent = '';
+      fetch(D.rest + 'account/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ login: l, password: p, remember: true }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok) { saveState(); location.reload(); return; }
+          er.textContent = (res.j && res.j.message) || 'Could not log in.'; btn.disabled = false; btn.textContent = 'Log in';
+        }).catch(function () { er.textContent = 'Network problem — please try again.'; btn.disabled = false; btn.textContent = 'Log in'; });
+    };
+    acct.querySelector('[data-act=dologin]').addEventListener('click', doLogin);
+    acct.querySelectorAll('.djp-login input').forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } }); });
+  }
+  root.addEventListener('click', function (e) {
+    var eye = e.target.closest('.djp-eye'); if (!eye) return;
+    var i = eye.previousElementSibling, show = i.type === 'password'; i.type = show ? 'text' : 'password'; eye.textContent = show ? 'Hide' : 'Show';
+  });
+  var resumeStep = restoreState();
+
   form.addEventListener('input', sync);
   form.addEventListener('change', sync);
   form.addEventListener('submit', function (e) { e.preventDefault(); next(); });
@@ -249,6 +321,7 @@
     li.addEventListener('click', function () { var t = +li.dataset.go; if (t < state.step) go(t); else if (t > state.step) { for (var s = state.step; s < t; s++) { var e = validate(s); if (e) { go(s); showErr(e[0], e[1]); return; } } go(t); } });
   });
   sync();
+  if (resumeStep > 1) go(resumeStep);
   if (state.pkg || Object.keys(state.picks).length) {
     var first = root.querySelector('.djp-opt-pk.on, .djp-opt.on');
     if (first && qs.get('add')) setTimeout(function () { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300);

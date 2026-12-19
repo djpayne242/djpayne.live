@@ -30,6 +30,7 @@ class DJP_Settings {
 			'f_address_req'   => 0,
 			'f_notes'         => 1,
 			'form_intro'      => '',
+			'require_account' => 1,
 			'event_types'     => "Wedding\nBirthday\nAnniversary\nCorporate Event\nClub Night\nConcert\nBoat Cruise\nPool Party\nBaby Shower\nWedding Shower\nEngagement\nCook Out\nFundraiser\nFloat Parade\nSports Event\nOther",
 		];
 	}

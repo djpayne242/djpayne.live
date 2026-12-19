@@ -24,8 +24,23 @@ Both carry the same version number and are published together in every [release]
 ## Updates — one click
 From 1.3.0 on, the plugin and the theme check this repository and **install new releases automatically** (WordPress auto-updates are switched on for both; switch them off on the Plugins / Themes screens if you prefer). To update straight away: **Dashboard → Updates → Check again → update**. WordPress checks about twice a day.
 
+## Log in / log out menu (1.5.0)
+The header has a **Log in** button (top right, next to Book now; also in the phone menu). Once logged in it becomes the person's initial with a menu:
+- **Customers:** My dashboard · My bookings & invoices · My details · Book a DJ · Log out
+- **Admins and DJs:** DJ Admin · My account · Book a DJ · Log out (admins also get WordPress dashboard)
+
+## Customer accounts — djpayne.live/account/
+- Customers **create an account to book** (switch this off in DJ Admin → Booking form if you want guest bookings). On step 3 of the booking form they just add a password — or tap **I have an account** to log in without losing their choices.
+- They can also sign up or log in on **/account/** (with **Forgot password?**).
+- **Customer dashboard:** upcoming events, balance due, paid to date; every booking with its invoice and **Pay deposit / Pay balance** buttons (secure card payment); a payments list; and **My details** (name, email, phone, password).
+- Customers never see the WordPress back end; DJs are sent to DJ Admin.
+- Old bookings made without an account join the customer's account when they open that invoice link while logged in with the same email.
+
 ## Front-end admin — djpayne.live/dj-admin/
-Log in as an admin, then open **/dj-admin/** (or click **🎛 DJ Admin** in the top bar). Works on phone and computer.
+Log in, then open **/dj-admin/** (or use **DJ Admin** in the account menu). Works on phone and computer.
+- **Bookings** — every booking (Upcoming, Balance due, Paid, Past, Cancelled, search). Open one for client & event details, the invoice, payments and history; **record a cash/bank payment**, copy the invoice link, edit, cancel or restore.
+- **Customers** — everyone with an account or a booking: contact details, bookings, paid and owed; send a password-reset email.
+- **Team** *(admins only)* — add a DJ by name and email (they're emailed a link to set a password) or remove their access. **DJs** see only Bookings and Customers; **admins** see everything below too.
 - **Products & packages** — add, edit, duplicate, delete, hide/show, reorder; prices, hours, extra-hour rates, quantities, photos, descriptions, "what's included".
 - **Categories** — main categories and subcategories; the booking form and Services page follow this order.
 - **Booking form** — fields to ask, event types, intro message, deposit %, new-client discount, tax, bookings per day, minimum notice, blocked dates, terms, business details.

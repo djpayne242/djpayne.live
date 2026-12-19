@@ -434,7 +434,7 @@ html[data-theme=light] .djp-steps li{background:#fff}
 html[data-theme=light] .djp-opt-pk .o-f span,html[data-theme=light] .pk-body li{color:#3d3a36}
 html[data-theme=light] .o-sel i,html[data-theme=light] .o-chk{border-color:rgba(20,20,22,.25)}
 html[data-theme=light] .djp-fields label,html[data-theme=light] .djp-check{color:var(--dj-ink)!important}
-html[data-theme=light] .djp-fields :is(input,select,textarea){border-color:rgba(20,20,22,.16);color-scheme:light}
+html[data-theme=light] :is(.djp-fields,.djp-login) :is(input,select,textarea){border-color:rgba(20,20,22,.16);color-scheme:light}
 html[data-theme=light] .djp-fields select option{background:#fff;color:#141416}
 html[data-theme=light] .djp-err{color:#9b1218}
 html[data-theme=light] .djp-btn.ghost:hover{border-color:rgba(20,20,22,.3)}
@@ -450,3 +450,40 @@ html[data-theme=light] .djp-card-pk.is-featured{background:linear-gradient(180de
  html[data-theme=light] .nav{background:#f7f5f1}
 }
 .djp-grp-h{font-family:var(--font-display);font-weight:400}
+
+/* ---------- login / account menu ---------- */
+.acct{position:relative;flex:none}
+.acct-btn{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 14px 0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font:700 13.5px var(--font);text-decoration:none;cursor:pointer;transition:.2s;white-space:nowrap;flex:none}
+.acct-btn:hover{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.1)}
+.acct-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.acct-toggle{padding:0 10px 0 4px}
+.acct-av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--red);color:#fff;font-weight:800;font-size:14px}
+.acct-name{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.acct-caret{width:16px!important;height:16px!important;transition:transform .2s}
+.acct.on .acct-caret{transform:rotate(180deg)}
+.acct-menu{position:absolute;right:0;top:calc(100% + 10px);min-width:240px;background:#151517;border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);padding:8px;z-index:60}
+.acct-menu[hidden]{display:none}
+.acct-hd{padding:10px 12px 12px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:6px;display:flex;flex-direction:column;gap:2px}
+.acct-hd b{color:#fff;font-size:15px}
+.acct-hd small{color:#ff8a8d;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.acct-i{display:block;padding:11px 12px;border-radius:10px;color:#e8e3da;text-decoration:none;font-weight:600;font-size:14.5px}
+.acct-i:hover,.acct-i:focus-visible{background:rgba(255,255,255,.07);color:#fff;outline:none}
+.acct-admin{color:#fff;font-weight:800}
+.acct-admin:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:9px;vertical-align:1px}
+.acct-out{border-top:1px solid rgba(255,255,255,.08);border-radius:0 0 10px 10px;margin-top:6px;color:#ff8a8d}
+.nav-acct{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
+.nav-acct a{color:var(--ink);text-decoration:none;font-weight:700;font-size:17px;padding:10px 0}
+.nav-acct-who{color:var(--mut);font-size:14px;padding-bottom:4px}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .acct-btn{border-color:rgba(20,20,22,.14);background:rgba(20,20,22,.04);color:var(--ink)}
+@media (max-width:1180px){.acct-name{display:none}.acct-toggle{padding:0 8px 0 4px}}
+@media (max-width:960px){
+ .hd-r .acct-btn{height:42px;width:42px;padding:0;justify-content:center}
+ .hd-r .acct-login span,.hd-r .acct-caret{display:none}
+ .hd-r .acct-toggle{padding:0}
+ .acct-av{width:32px;height:32px}
+}
+.page-account{padding-top:130px}
+.page-account .content-wide{max-width:none}
+/* small phones: login / account live in the menu (☰) so the header never overflows */
+@media (max-width:520px){.hd-r .acct-login,.hd-r .acct{display:none}}
+@media (max-width:640px){.page-account{padding-top:100px}}

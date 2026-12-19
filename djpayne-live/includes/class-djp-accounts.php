@@ -1,0 +1,384 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Is this user the site owner / an administrator? */
+function djp_is_owner($user = null) {
+	return $user ? user_can($user, 'manage_options') : current_user_can('manage_options');
+}
+/** Admins and DJs (staff who use /dj-admin/). */
+function djp_is_staff($user = null) {
+	return $user ? (user_can($user, 'manage_options') || user_can($user, 'djp_manage')) : (current_user_can('manage_options') || current_user_can('djp_manage'));
+}
+/** Customer account page (/account/). */
+function djp_account_url($args = []) {
+	$p = get_page_by_path('account');
+	$u = $p ? get_permalink($p) : home_url('/account/');
+	return $args ? add_query_arg($args, $u) : $u;
+}
+
+/**
+ * Customer accounts, DJ staff role, login/logout, customer dashboard ([djp_account] on /account/).
+ * Bookings belong to an account through post meta _djp_user.
+ */
+class DJP_Accounts {
+	const ROLE = 'djp_dj';
+	const VER = 1;
+
+	public static function init() {
+		add_action('init', [__CLASS__, 'setup'], 6);
+		add_action('init', [__CLASS__, 'assets']);
+		add_shortcode('djp_account', [__CLASS__, 'shortcode']);
+		add_action('template_redirect', [__CLASS__, 'nocache'], 1);
+		add_action('rest_api_init', [__CLASS__, 'routes']);
+		add_filter('login_redirect', [__CLASS__, 'login_redirect'], 20, 3);
+		add_action('admin_init', [__CLASS__, 'keep_out_of_admin'], 1);
+		add_filter('show_admin_bar', function ($show) { return is_user_logged_in() && !current_user_can('edit_posts') && !djp_is_owner() ? false : $show; });
+		add_action('djp_booking_created', [__CLASS__, 'link_owner'], 5, 2);
+		add_filter('woocommerce_prevent_admin_access', function ($prevent) { return djp_is_staff() ? false : $prevent; });
+	}
+
+	/** Roles, capability and the /account/ page — once per version. */
+	public static function setup() {
+		if ((int) get_option('djp_acc_ver') >= self::VER) return;
+		if (!get_role(self::ROLE)) add_role(self::ROLE, 'DJ', ['read' => true, 'djp_manage' => true]);
+		$admin = get_role('administrator');
+		if ($admin && !$admin->has_cap('djp_manage')) $admin->add_cap('djp_manage');
+		$p = get_page_by_path('account');
+		if (!$p) wp_insert_post(['post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'My Account', 'post_name' => 'account', 'post_content' => '[djp_account]']);
+		elseif (strpos($p->post_content, '[djp_account') === false) wp_update_post(['ID' => $p->ID, 'post_content' => trim($p->post_content . "\n\n[djp_account]")]);
+		update_option('djp_acc_ver', self::VER);
+	}
+
+	public static function assets() {
+		wp_register_style('djp-account', DJP_URL . 'assets/account.css', [], DJP_VERSION);
+		wp_register_script('djp-account', DJP_URL . 'assets/account.js', [], DJP_VERSION, true);
+	}
+
+	/** The account page shows personal data and forms: never cache it. */
+	public static function nocache() {
+		if (!is_page('account')) return;
+		nocache_headers();
+		if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
+		do_action('litespeed_control_set_nocache', 'customer account');
+		if (is_user_logged_in() && !empty($_GET['djp_logout'])) { wp_logout(); wp_safe_redirect(home_url('/')); exit; }
+	}
+
+	public static function customer_role() { return get_role('customer') ? 'customer' : 'subscriber'; }
+
+	/** Create a customer account. Returns user ID or WP_Error. */
+	public static function create_customer($first, $last, $email, $phone, $pass) {
+		if (!is_email($email)) return new WP_Error('djp_email', 'A valid email is required.');
+		if (email_exists($email)) return new WP_Error('djp_account_exists', 'You already have an account with this email — please log in.');
+		if (strlen($pass) < 8) return new WP_Error('djp_pass', 'Choose a password with at least 8 characters.');
+		$base = sanitize_user(strtolower(strstr($email, '@', true)), true) ?: 'client';
+		$login = $base; $n = 1;
+		while (username_exists($login)) $login = $base . (++$n);
+		$uid = wp_insert_user([
+			'user_login' => $login, 'user_email' => $email, 'user_pass' => $pass,
+			'first_name' => $first, 'last_name' => $last, 'display_name' => trim($first . ' ' . $last) ?: $login,
+			'role' => self::customer_role(),
+		]);
+		if (is_wp_error($uid)) return $uid;
+		update_user_meta($uid, 'billing_phone', $phone);
+		update_user_meta($uid, 'billing_first_name', $first);
+		update_user_meta($uid, 'billing_last_name', $last);
+		update_user_meta($uid, 'billing_email', $email);
+		update_user_meta($uid, 'djp_phone', $phone);
+		do_action('djp_customer_created', $uid);
+		return $uid;
+	}
+
+	public static function log_in($uid, $remember = true) {
+		wp_set_current_user($uid);
+		wp_set_auth_cookie($uid, $remember, is_ssl());
+		do_action('wp_login', get_userdata($uid)->user_login, get_userdata($uid));
+	}
+
+	/** Where a user lands after logging in. */
+	public static function home_for($user) {
+		if (djp_is_owner($user) || djp_is_staff($user)) return DJP_FrontAdmin::url();
+		return djp_account_url();
+	}
+
+	public static function login_redirect($to, $requested, $user) {
+		if (!$user instanceof WP_User) return $to;
+		if ($requested !== '' && $requested !== admin_url()) return $to; // the user asked for a specific page
+		if (djp_is_owner($user)) return $to;
+		return self::home_for($user);
+	}
+
+	/** Customers go to their dashboard, DJs to /dj-admin/ — not wp-admin. */
+	public static function keep_out_of_admin() {
+		if (wp_doing_ajax() || (defined('DOING_CRON') && DOING_CRON) || !is_user_logged_in()) return;
+		global $pagenow;
+		if (in_array($pagenow, ['admin-post.php', 'async-upload.php'], true)) return;
+		if (current_user_can('edit_posts') || djp_is_owner()) return;
+		wp_safe_redirect(djp_is_staff() ? DJP_FrontAdmin::url() : djp_account_url());
+		exit;
+	}
+
+	/** New booking: online → the logged-in user; made by staff → the account with that email, if any. */
+	public static function link_owner($id, $data) {
+		$uid = 0;
+		if (($data['source'] ?? '') === 'online' && is_user_logged_in()) $uid = get_current_user_id();
+		elseif (!empty($data['client']['email'])) { $u = get_user_by('email', $data['client']['email']); if ($u) $uid = $u->ID; }
+		if ($uid) update_post_meta($id, '_djp_user', $uid);
+	}
+
+	/** Opening an invoice link while logged in with the same email adds that booking to the account. */
+	public static function claim($b) {
+		if (!is_user_logged_in() || empty($b['id']) || get_post_meta($b['id'], '_djp_user', true)) return;
+		$u = wp_get_current_user();
+		if (strtolower($u->user_email) === strtolower($b['client']['email'] ?? '')) update_post_meta($b['id'], '_djp_user', $u->ID);
+	}
+
+	/** All bookings of an account, newest event first. */
+	public static function bookings_for($uid) {
+		$ids = get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any', 'meta_key' => '_djp_user', 'meta_value' => (int) $uid]);
+		$out = [];
+		foreach ($ids as $id) { $b = DJP_Bookings::get($id); if ($b) $out[] = $b; }
+		usort($out, function ($a, $b) { return strcmp($b['event']['date'] ?? '', $a['event']['date'] ?? ''); });
+		return $out;
+	}
+
+	public static function phone($uid) {
+		return (string) (get_user_meta($uid, 'djp_phone', true) ?: get_user_meta($uid, 'billing_phone', true));
+	}
+
+	/* ===================== REST ===================== */
+	public static function routes() {
+		$pub = '__return_true';
+		register_rest_route('djp/v1', '/account/login', ['methods' => 'POST', 'callback' => [__CLASS__, 'rest_login'], 'permission_callback' => $pub]);
+		register_rest_route('djp/v1', '/account/register', ['methods' => 'POST', 'callback' => [__CLASS__, 'rest_register'], 'permission_callback' => $pub]);
+		register_rest_route('djp/v1', '/account/profile', ['methods' => 'POST', 'callback' => [__CLASS__, 'rest_profile'], 'permission_callback' => 'is_user_logged_in']);
+	}
+
+	private static function limited($what, $max = 10) {
+		$ip = preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? '');
+		$k = 'djp_' . $what . '_' . md5($ip);
+		$n = (int) get_transient($k);
+		if ($n >= $max) return true;
+		set_transient($k, $n + 1, 10 * MINUTE_IN_SECONDS);
+		return false;
+	}
+
+	private static function safe_redirect($to, $user) {
+		$to = $to ? wp_validate_redirect(esc_url_raw($to), '') : '';
+		return $to ?: self::home_for($user);
+	}
+
+	public static function rest_login(WP_REST_Request $r) {
+		$p = $r->get_json_params();
+		if (self::limited('login', 10)) return new WP_Error('djp_rate', 'Too many attempts — please wait a few minutes and try again.', ['status' => 429]);
+		$login = sanitize_text_field(wp_unslash($p['login'] ?? ''));
+		$pass = (string) ($p['password'] ?? '');
+		if ($login === '' || $pass === '') return new WP_Error('djp_login', 'Enter your email and password.', ['status' => 422]);
+		$user = wp_signon(['user_login' => $login, 'user_password' => $pass, 'remember' => !empty($p['remember'])], is_ssl());
+		if (is_wp_error($user)) return new WP_Error('djp_login', 'That email and password don\'t match. Try again or reset your password.', ['status' => 401]);
+		wp_set_current_user($user->ID);
+		return ['ok' => true, 'redirect' => self::safe_redirect($p['redirect'] ?? '', $user), 'name' => $user->first_name ?: $user->display_name];
+	}
+
+	public static function rest_register(WP_REST_Request $r) {
+		$p = $r->get_json_params();
+		if (!empty($p['website'])) return new WP_Error('djp_spam', 'Unable to submit.', ['status' => 400]);
+		if (self::limited('reg', 6)) return new WP_Error('djp_rate', 'Too many sign-ups from here — please try again later.', ['status' => 429]);
+		$t = function ($k) use ($p) { return sanitize_text_field(wp_unslash($p[$k] ?? '')); };
+		$first = $t('first'); $last = $t('last'); $phone = $t('phone'); $email = sanitize_email($p['email'] ?? '');
+		$fields = [];
+		if ($first === '') $fields['first'] = 'First name is required.';
+		if ($last === '') $fields['last'] = 'Last name is required.';
+		if (!is_email($email)) $fields['email'] = 'A valid email is required.';
+		elseif (email_exists($email)) $fields['email'] = 'You already have an account with this email — please log in.';
+		if (strlen(preg_replace('/\D/', '', $phone)) < 7) $fields['phone'] = 'A valid phone number is required.';
+		if (strlen((string) ($p['password'] ?? '')) < 8) $fields['password'] = 'Choose a password with at least 8 characters.';
+		if ($fields) return new WP_Error('djp_invalid', reset($fields), ['status' => 422, 'fields' => $fields]);
+		$uid = self::create_customer($first, $last, $email, $phone, (string) $p['password']);
+		if (is_wp_error($uid)) return new WP_Error($uid->get_error_code(), $uid->get_error_message(), ['status' => 422]);
+		self::log_in($uid, true);
+		return ['ok' => true, 'redirect' => self::safe_redirect($p['redirect'] ?? '', get_userdata($uid))];
+	}
+
+	public static function rest_profile(WP_REST_Request $r) {
+		$p = $r->get_json_params();
+		$u = wp_get_current_user();
+		$t = function ($k) use ($p) { return sanitize_text_field(wp_unslash($p[$k] ?? '')); };
+		$first = $t('first'); $last = $t('last'); $phone = $t('phone'); $email = sanitize_email($p['email'] ?? '');
+		$new = (string) ($p['password'] ?? ''); $cur = (string) ($p['current'] ?? '');
+		if ($first === '' || $last === '') return new WP_Error('djp_invalid', 'Enter your first and last name.', ['status' => 422, 'fields' => ['first' => 1]]);
+		if (!is_email($email)) return new WP_Error('djp_invalid', 'Enter a valid email.', ['status' => 422, 'fields' => ['email' => 1]]);
+		$changingEmail = strtolower($email) !== strtolower($u->user_email);
+		if ($changingEmail || $new !== '') {
+			if (!wp_check_password($cur, $u->user_pass, $u->ID)) return new WP_Error('djp_invalid', 'Enter your current password to change your email or password.', ['status' => 422, 'fields' => ['current' => 1]]);
+			if ($changingEmail && email_exists($email)) return new WP_Error('djp_invalid', 'Another account already uses that email.', ['status' => 422, 'fields' => ['email' => 1]]);
+			if ($new !== '' && strlen($new) < 8) return new WP_Error('djp_invalid', 'Your new password needs at least 8 characters.', ['status' => 422, 'fields' => ['password' => 1]]);
+		}
+		$upd = ['ID' => $u->ID, 'first_name' => $first, 'last_name' => $last, 'display_name' => trim($first . ' ' . $last), 'user_email' => $email];
+		if ($new !== '') $upd['user_pass'] = $new;
+		$res = wp_update_user($upd);
+		if (is_wp_error($res)) return new WP_Error('djp_invalid', $res->get_error_message(), ['status' => 422]);
+		update_user_meta($u->ID, 'djp_phone', $phone);
+		update_user_meta($u->ID, 'billing_phone', $phone);
+		if ($new !== '') self::log_in($u->ID, true); // password change ends the old session
+		return ['ok' => true, 'message' => $new !== '' ? 'Saved — your new password is set.' : 'Your details are saved.'];
+	}
+
+	/* ===================== [djp_account] ===================== */
+	public static function shortcode() {
+		wp_enqueue_style('djp-account');
+		wp_enqueue_script('djp-account');
+		$redirect = isset($_GET['redirect_to']) ? wp_validate_redirect(esc_url_raw(wp_unslash($_GET['redirect_to'])), '') : '';
+		wp_add_inline_script('djp-account', 'window.DJP_ACC=' . wp_json_encode([
+			'rest' => esc_url_raw(rest_url('djp/v1/account/')),
+			'nonce' => is_user_logged_in() ? wp_create_nonce('wp_rest') : '',
+			'redirect' => $redirect,
+		]) . ';', 'before');
+		ob_start();
+		echo '<div class="djp-acc" id="djp-acc">';
+		if (!is_user_logged_in()) self::render_auth($redirect);
+		else self::render_dashboard();
+		echo '</div>';
+		return ob_get_clean();
+	}
+
+	private static function render_auth($redirect) {
+		$tab = (isset($_GET['tab']) && $_GET['tab'] === 'register') ? 'register' : 'login';
+		$lost = wp_lostpassword_url(djp_account_url());
+		?>
+<div class="acc-auth">
+	<div class="acc-auth-copy">
+		<span class="acc-eyebrow">Your DJ Payne Live account</span>
+		<h1>Book, track &amp; pay — <em>all in one place.</em></h1>
+		<ul class="acc-perks">
+			<li><b>Book a DJ in minutes</b><span>Packages, services and add-ons with instant pricing.</span></li>
+			<li><b>Every invoice, always handy</b><span>See your bookings, what's paid and what's due.</span></li>
+			<li><b>Pay securely by card</b><span>Pay a deposit or your balance whenever you're ready.</span></li>
+		</ul>
+		<a class="acc-link-btn" href="<?php echo esc_url(DJP_Shortcodes::book_url()); ?>">Just browsing? See packages →</a>
+	</div>
+	<div class="acc-card">
+		<div class="acc-tabs" role="tablist">
+			<button type="button" role="tab" data-tab="login" class="<?php echo $tab === 'login' ? 'on' : ''; ?>" aria-selected="<?php echo $tab === 'login' ? 'true' : 'false'; ?>">Log in</button>
+			<button type="button" role="tab" data-tab="register" class="<?php echo $tab === 'register' ? 'on' : ''; ?>" aria-selected="<?php echo $tab === 'register' ? 'true' : 'false'; ?>">Create account</button>
+		</div>
+		<form class="acc-form" data-form="login" <?php echo $tab === 'login' ? '' : 'hidden'; ?> novalidate>
+			<label>Email<input type="text" name="login" autocomplete="username" required></label>
+			<label>Password<span class="acc-pw"><input type="password" name="password" autocomplete="current-password" required><button type="button" class="acc-eye" aria-label="Show password">Show</button></span></label>
+			<div class="acc-row"><label class="acc-check"><input type="checkbox" name="remember" checked> Keep me logged in</label><a href="<?php echo esc_url($lost); ?>">Forgot password?</a></div>
+			<div class="acc-err" role="alert" hidden></div>
+			<button type="submit" class="acc-btn red">Log in</button>
+			<p class="acc-small">New here? <a href="#" data-tab="register">Create your free account</a></p>
+		</form>
+		<form class="acc-form" data-form="register" <?php echo $tab === 'register' ? '' : 'hidden'; ?> novalidate>
+			<div class="acc-two"><label>First name<input type="text" name="first" autocomplete="given-name" required></label><label>Last name<input type="text" name="last" autocomplete="family-name" required></label></div>
+			<label>Email<input type="email" name="email" autocomplete="email" required></label>
+			<label>Phone<input type="tel" name="phone" autocomplete="tel" placeholder="(242) 000-0000" required></label>
+			<label>Password<span class="acc-pw"><input type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="acc-eye" aria-label="Show password">Show</button></span><small>At least 8 characters.</small></label>
+			<label class="acc-hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+			<div class="acc-err" role="alert" hidden></div>
+			<button type="submit" class="acc-btn red">Create my account</button>
+			<p class="acc-small">Already have an account? <a href="#" data-tab="login">Log in</a></p>
+		</form>
+	</div>
+</div>
+		<?php
+	}
+
+	private static function render_dashboard() {
+		$u = wp_get_current_user();
+		$list = self::bookings_for($u->ID);
+		$today = wp_date('Y-m-d');
+		$upcoming = 0; $due = 0; $paid = 0; $payments = [];
+		foreach ($list as $b) {
+			if ($b['status'] === 'cancelled') continue;
+			if (($b['event']['date'] ?? '') >= $today) $upcoming++;
+			$due += max(0, $b['balance']);
+			$paid += $b['paid'];
+			foreach ((array) $b['payments'] as $p) $payments[] = $p + ['number' => $b['number'], 'invoice' => DJP_Bookings::invoice_url($b)];
+		}
+		usort($payments, function ($a, $b) { return ($b['t'] ?? 0) <=> ($a['t'] ?? 0); });
+		$first = $u->first_name ?: $u->display_name;
+		$logout = wp_logout_url(home_url('/'));
+		$book = DJP_Shortcodes::book_url();
+		$fmtD = function ($d) { return $d ? date_i18n('D, M j, Y', strtotime($d . ' 12:00')) : 'Date to be set'; };
+		$fmtT = function ($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; };
+		?>
+<div class="acc-dash">
+	<header class="acc-hd">
+		<div><span class="acc-eyebrow">My account</span><h1>Welcome back, <em><?php echo esc_html($first); ?>.</em></h1></div>
+		<div class="acc-hd-btns"><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a><a class="acc-btn ghost" href="<?php echo esc_url($logout); ?>">Log out</a></div>
+	</header>
+	<?php if (djp_is_staff()) : ?><a class="acc-staff" href="<?php echo esc_url(DJP_FrontAdmin::url()); ?>"><b>You're signed in as <?php echo djp_is_owner() ? 'an admin' : 'a DJ'; ?>.</b> Open DJ Admin to manage bookings, customers<?php echo djp_is_owner() ? ', products and settings' : ''; ?> →</a><?php endif; ?>
+
+	<div class="acc-stats">
+		<div><small>Upcoming events</small><b><?php echo (int) $upcoming; ?></b></div>
+		<div class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Balance due</small><b><?php echo esc_html(djp_money($due)); ?></b></div>
+		<div><small>Paid to date</small><b><?php echo esc_html(djp_money($paid)); ?></b></div>
+	</div>
+
+	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Bookings &amp; invoices</a><a href="#payments">Payments</a><a href="#details">My details</a></nav>
+
+	<section class="acc-sec" id="bookings" data-sec>
+		<?php if (!$list) : ?>
+			<div class="acc-empty"><b>No bookings yet.</b><p>Pick a package and add-ons — your invoice is created instantly and shows up right here.</p><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a></div>
+		<?php else : foreach ($list as $b) :
+			$e = $b['event']; $st = $b['status']; $inv = DJP_Bookings::invoice_url($b);
+			$canPay = $st !== 'cancelled' && $b['balance'] > 0;
+			$depAvail = $canPay && $b['paid'] <= 0 && $b['quote']['deposit'] < $b['quote']['total'];
+			$past = ($e['date'] ?? '') && $e['date'] < $today;
+			?>
+			<article class="acc-bk st-<?php echo esc_attr($st); ?><?php echo $past ? ' past' : ''; ?>">
+				<div class="acc-bk-top">
+					<div class="acc-bk-date"><?php if (!empty($e['date'])) : ?><b><?php echo esc_html(date_i18n('j', strtotime($e['date'] . ' 12:00'))); ?></b><span><?php echo esc_html(date_i18n('M Y', strtotime($e['date'] . ' 12:00'))); ?></span><?php else : ?><b>—</b><?php endif; ?></div>
+					<div class="acc-bk-main">
+						<div class="acc-bk-t"><?php echo esc_html($e['type'] ?: 'Event'); ?> <span class="acc-pill p-<?php echo esc_attr($st); ?>"><?php echo esc_html(DJP_Bookings::status_label($st)); ?></span><?php echo $past && $st !== 'cancelled' ? ' <span class="acc-pill">Past</span>' : ''; ?></div>
+						<div class="acc-bk-m"><?php echo esc_html($fmtD($e['date'] ?? '')); ?><?php echo !empty($e['start']) ? ' · ' . esc_html($fmtT($e['start']) . ' – ' . $fmtT($e['end'] ?? '')) : ''; ?><?php echo !empty($e['venue']) ? ' · ' . esc_html($e['venue']) : ''; ?></div>
+						<div class="acc-bk-items"><?php echo esc_html(implode(' · ', array_slice(array_column($b['quote']['lines'], 'label'), 0, 5))); ?></div>
+					</div>
+					<div class="acc-bk-no">Invoice<br><b><?php echo esc_html($b['number']); ?></b></div>
+				</div>
+				<div class="acc-bk-bot">
+					<div class="acc-bk-amts"><span><small>Total</small><b><?php echo esc_html(djp_money($b['quote']['total'])); ?></b></span><span><small>Paid</small><b><?php echo esc_html(djp_money($b['paid'])); ?></b></span><span class="<?php echo $canPay ? 'due' : ''; ?>"><small>Balance</small><b><?php echo esc_html(djp_money(max(0, $b['balance']))); ?></b></span></div>
+					<div class="acc-bk-act">
+						<a class="acc-btn ghost sm" href="<?php echo esc_url($inv); ?>">View invoice</a>
+						<?php if ($canPay) : ?>
+						<form method="post" action="<?php echo esc_url($inv); ?>">
+							<?php if ($depAvail) : ?><button class="acc-btn ghost sm" name="djp_pay" value="deposit">Pay deposit <?php echo esc_html(djp_money($b['quote']['deposit'])); ?></button><?php endif; ?>
+							<button class="acc-btn red sm" name="djp_pay" value="full"><?php echo $b['paid'] > 0 ? 'Pay balance ' : 'Pay in full '; ?><?php echo esc_html(djp_money($b['balance'])); ?></button>
+						</form>
+						<?php endif; ?>
+					</div>
+				</div>
+			</article>
+		<?php endforeach; endif; ?>
+	</section>
+
+	<section class="acc-sec" id="payments" data-sec hidden>
+		<?php if (!$payments) : ?><div class="acc-empty"><b>No payments yet.</b><p>Card payments and any cash or bank payments we record show up here.</p></div>
+		<?php else : ?>
+		<div class="acc-table" role="table">
+			<div class="acc-tr th" role="row"><span>Date</span><span>Invoice</span><span>Method</span><span>Amount</span></div>
+			<?php foreach ($payments as $p) : ?>
+			<div class="acc-tr" role="row"><span><?php echo esc_html(date_i18n('M j, Y', (int) $p['t'])); ?></span><span><a href="<?php echo esc_url($p['invoice']); ?>"><?php echo esc_html($p['number']); ?></a></span><span><?php echo esc_html(ucfirst((string) $p['method'])); ?></span><span><b><?php echo esc_html(djp_money($p['amount'])); ?></b></span></div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+	</section>
+
+	<section class="acc-sec" id="details" data-sec hidden>
+		<form class="acc-form acc-profile" data-form="profile" novalidate>
+			<div class="acc-two"><label>First name<input type="text" name="first" value="<?php echo esc_attr($u->first_name); ?>" autocomplete="given-name"></label><label>Last name<input type="text" name="last" value="<?php echo esc_attr($u->last_name); ?>" autocomplete="family-name"></label></div>
+			<div class="acc-two"><label>Email<input type="email" name="email" value="<?php echo esc_attr($u->user_email); ?>" autocomplete="email"></label><label>Phone<input type="tel" name="phone" value="<?php echo esc_attr(self::phone($u->ID)); ?>" autocomplete="tel"></label></div>
+			<fieldset><legend>Change password <small>(optional)</small></legend>
+				<div class="acc-two"><label>New password<span class="acc-pw"><input type="password" name="password" autocomplete="new-password"><button type="button" class="acc-eye" aria-label="Show password">Show</button></span></label><label>Current password<span class="acc-pw"><input type="password" name="current" autocomplete="current-password"><button type="button" class="acc-eye" aria-label="Show password">Show</button></span><small>Needed to change your email or password.</small></label></div>
+			</fieldset>
+			<div class="acc-err" role="alert" hidden></div>
+			<div class="acc-ok" role="status" hidden></div>
+			<button type="submit" class="acc-btn red">Save my details</button>
+		</form>
+	</section>
+</div>
+		<?php
+	}
+}
+DJP_Accounts::init();
