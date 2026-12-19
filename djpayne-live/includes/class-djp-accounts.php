@@ -154,6 +154,15 @@ class DJP_Accounts {
 		register_rest_route('djp/v1', '/account/profile', ['methods' => 'POST', 'callback' => [__CLASS__, 'rest_profile'], 'permission_callback' => 'is_user_logged_in']);
 	}
 
+	/** Count a failed login for this IP (only failures count toward the limit). */
+	private static function login_failed() {
+		$k = 'djp_login_' . md5(preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? ''));
+		set_transient($k, (int) get_transient($k) + 1, 15 * MINUTE_IN_SECONDS);
+	}
+	private static function login_blocked() {
+		return (int) get_transient('djp_login_' . md5(preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? ''))) >= 10;
+	}
+
 	private static function limited($what, $max = 10) {
 		$ip = preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? '');
 		$k = 'djp_' . $what . '_' . md5($ip);
@@ -170,11 +179,12 @@ class DJP_Accounts {
 
 	public static function rest_login(WP_REST_Request $r) {
 		$p = $r->get_json_params();
-		if (self::limited('login', 10)) return new WP_Error('djp_rate', 'Too many attempts — please wait a few minutes and try again.', ['status' => 429]);
+		if (self::login_blocked()) return new WP_Error('djp_rate', 'Too many attempts — please wait a few minutes and try again.', ['status' => 429]);
 		$login = sanitize_text_field(wp_unslash($p['login'] ?? ''));
 		$pass = (string) ($p['password'] ?? '');
 		if ($login === '' || $pass === '') return new WP_Error('djp_login', 'Enter your email and password.', ['status' => 422]);
 		$user = wp_signon(['user_login' => $login, 'user_password' => $pass, 'remember' => !empty($p['remember'])], is_ssl());
+		if (is_wp_error($user)) self::login_failed();
 		if (is_wp_error($user)) return new WP_Error('djp_login', 'That email and password don\'t match. Try again or reset your password.', ['status' => 401]);
 		wp_set_current_user($user->ID);
 		return ['ok' => true, 'redirect' => self::safe_redirect($p['redirect'] ?? '', $user), 'name' => $user->first_name ?: $user->display_name];
@@ -297,109 +307,187 @@ class DJP_Accounts {
 	private static function card_extras($b) {
 		if (!class_exists('DJP_Portal')) return '';
 		$P = DJP_Portal::perms();
-		$h = '';
+		$h = ''; $old = ''; $nOld = 0;
 		foreach (array_reverse((array) ($b['requests'] ?? [])) as $q) {
+			$recent = $q['status'] === 'open' || (time() - (int) ($q['rt'] ?: $q['t'])) < 7 * DAY_IN_SECONDS;
+			if (!$recent) $nOld++;
 			$label = $q['type'] === 'cancel' ? 'Cancel request' : 'Change request';
-			$st = ['open' => 'Waiting for reply', 'approved' => 'Approved', 'declined' => 'Declined'][$q['status']] ?? $q['status'];
+			$st = ['open' => 'We\'re reviewing it', 'approved' => 'Approved', 'declined' => 'Not approved'][$q['status']] ?? $q['status'];
 			$what = [];
 			foreach ((array) $q['fields'] as $k => $v) $what[] = ucfirst($k) . ' → ' . ($k === 'date' ? date_i18n('M j, Y', strtotime($v . ' 12:00')) : date_i18n('g:i A', strtotime('2000-01-01 ' . $v)));
-			$h .= '<div class="acc-req r-' . esc_attr($q['status']) . '"><div><b>' . esc_html($label) . '</b> <span class="acc-pill rq-' . esc_attr($q['status']) . '">' . esc_html($st) . '</span><small>' . esc_html(date_i18n('M j', (int) $q['t'])) . ($what ? ' · ' . esc_html(implode(' · ', $what)) : '') . '</small>'
+			$one = '<div class="acc-req r-' . esc_attr($q['status']) . '"><div><b>' . esc_html($label) . '</b> <span class="acc-pill rq-' . esc_attr($q['status']) . '">' . esc_html($st) . '</span><small>' . esc_html(date_i18n('M j', (int) $q['t'])) . ($what ? ' · ' . esc_html(implode(' · ', $what)) : '') . '</small>'
 				. ($q['msg'] !== '' ? '<p>“' . esc_html(wp_trim_words($q['msg'], 40)) . '”</p>' : '')
-				. ($q['reply'] !== '' ? '<p class="acc-reply"><b>Reply:</b> ' . esc_html($q['reply']) . '</p>' : '') . '</div></div>';
+				. ($q['reply'] !== '' ? '<p class="acc-reply"><b>Our reply:</b> ' . esc_html($q['reply']) . '</p>' : '') . '</div></div>';
+			if ($recent) $h .= $one; else $old .= $one;
 		}
+		if ($nOld) $h .= '<details class="acc-reqs-old"><summary>Earlier requests (' . $nOld . ')</summary>' . $old . '</details>';
 		$songs = (array) ($b['songs'] ?? []);
 		$n = 0; foreach (['must', 'dont', 'moments'] as $k) if (trim((string) ($songs[$k] ?? '')) !== '') $n++;
 		$btn = [];
 		$locked = DJP_Portal::locked($b);
 		if (!$locked) {
-			if ($P['addons']) $btn[] = '<button type="button" class="acc-act" data-act="addons" data-id="' . (int) $b['id'] . '"><i>＋</i>Add-ons &amp; hours</button>';
-			if ($P['changes'] && !DJP_Portal::open_request($b, 'change')) $btn[] = '<button type="button" class="acc-act" data-act="change" data-id="' . (int) $b['id'] . '"><i>✎</i>Request a change</button>';
+			if ($P['addons']) $btn[] = '<button type="button" class="acc-act" data-act="addons" data-id="' . (int) $b['id'] . '"><i>＋</i>Add extras or hours</button>';
+			if ($P['changes'] && !DJP_Portal::open_request($b, 'change')) $btn[] = '<button type="button" class="acc-act" data-act="change" data-id="' . (int) $b['id'] . '"><i>✎</i>Change date or time</button>';
 		}
-		if ($P['songs'] && DJP_Portal::songs_open($b)) $btn[] = '<button type="button" class="acc-act" data-act="songs" data-id="' . (int) $b['id'] . '"><i>♫</i>' . ($n ? 'Song requests <em>' . $n . '/3</em>' : 'Song requests') . '</button>';
-		if (!$locked && $P['cancel'] && !DJP_Portal::open_request($b, 'cancel')) $btn[] = '<button type="button" class="acc-act ghost" data-act="cancel" data-id="' . (int) $b['id'] . '">Cancel booking…</button>';
+		if ($P['songs'] && DJP_Portal::songs_open($b)) $btn[] = '<button type="button" class="acc-act" data-act="songs" data-id="' . (int) $b['id'] . '"><i>♫</i>' . ($n ? 'Your song list <em>' . $n . '/3</em>' : 'Add your song list') . '</button>';
+		if (!$locked && $P['cancel'] && !DJP_Portal::open_request($b, 'cancel')) $btn[] = '<button type="button" class="acc-act ghost" data-act="cancel" data-id="' . (int) $b['id'] . '">Need to cancel?</button>';
 		$note = '';
 		$left = DJP_Portal::days_left($b);
 		if ($locked && $b['status'] !== 'cancelled' && $left !== null && $left >= 0 && ($P['addons'] || $P['changes'] || $P['cancel'])) $note = '<p class="acc-lock">Online changes are closed this close to your event — call <a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', DJP_Settings::get('business_phone'))) . '">' . esc_html(DJP_Settings::get('business_phone')) . '</a> and we\'ll help.</p>';
 		if (!$h && !$btn && !$note) return '';
-		return '<div class="acc-bk-x">' . $h . $note . ($btn ? '<div class="acc-acts">' . implode('', $btn) . '</div>' : '') . '</div>';
+		return '<div class="acc-bk-x">' . $h . $note . ($btn ? '<button type="button" class="acc-manage" aria-expanded="false"><span>Manage booking</span><small>' . count($btn) . ' options</small><i aria-hidden="true"></i></button><div class="acc-acts">' . implode('', $btn) . '</div>' : '') . '</div>';
+	}
+
+	/** Customer-facing status words. */
+	public static function nice_status($s) {
+		return ['unpaid' => 'Payment needed', 'deposit' => 'Date secured', 'paid' => 'All paid', 'cancelled' => 'Cancelled'][$s] ?? ucfirst($s);
+	}
+
+	private static function fmt_date($d, $long = true) { return $d ? date_i18n($long ? 'l, F j, Y' : 'D, M j, Y', strtotime($d . ' 12:00')) : 'Date to be set'; }
+	private static function fmt_time($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; }
+	private static function when_text($e) {
+		$t = !empty($e['start']) ? self::fmt_time($e['start']) . ' – ' . self::fmt_time($e['end'] ?? '') : '';
+		return trim(self::fmt_date($e['date'] ?? '', false) . ($t ? ' · ' . $t : '') . (!empty($e['venue']) ? ' · ' . $e['venue'] : ''));
+	}
+	private static function countdown($b) {
+		$left = class_exists('DJP_Portal') ? DJP_Portal::days_left($b) : null;
+		if ($left === null) return ['', ''];
+		if ($left === 0) return ['Today', 'It\'s party day!'];
+		if ($left === 1) return ['1', 'day to go'];
+		return [(string) $left, 'days to go'];
+	}
+	/** Pay buttons (posts to the invoice page, which opens secure card payment). */
+	private static function pay_form($b, $big = false) {
+		if ($b['status'] === 'cancelled' || $b['balance'] <= 0) return '';
+		$inv = DJP_Bookings::invoice_url($b);
+		$dep = $b['paid'] <= 0 && $b['quote']['deposit'] < $b['quote']['total'];
+		$sz = $big ? '' : ' sm';
+		return '<form class="acc-pay" method="post" action="' . esc_url($inv) . '">'
+			. ($dep ? '<button class="acc-btn' . ($big ? ' red' : ' ghost') . $sz . '" name="djp_pay" value="deposit">Secure my date · ' . esc_html(djp_money($b['quote']['deposit'])) . '</button>' : '')
+			. '<button class="acc-btn' . ($dep && $big ? ' ghost' : ' red') . $sz . '" name="djp_pay" value="full">' . ($b['paid'] > 0 ? 'Pay the rest · ' : 'Pay in full · ') . esc_html(djp_money($b['balance'])) . '</button></form>';
+	}
+
+	/** Big highlight card for the next upcoming event. */
+	private static function render_next($b) {
+		$e = $b['event']; $st = $b['status'];
+		list($n, $lbl) = self::countdown($b);
+		$items = array_slice(array_column($b['quote']['lines'], 'label'), 0, 6);
+		?>
+	<section class="acc-next" aria-label="Your next event">
+		<div class="acc-next-cd"><?php if ($n !== '') : ?><b><?php echo esc_html($n); ?></b><span><?php echo esc_html($lbl); ?></span><?php else : ?><b>★</b><span>Date to be set</span><?php endif; ?></div>
+		<div class="acc-next-main">
+			<span class="acc-eyebrow">Your next event</span>
+			<h2><?php echo esc_html($e['type'] ?: 'Your event'); ?></h2>
+			<p class="acc-next-when"><?php echo esc_html(self::fmt_date($e['date'] ?? '')); ?><?php echo !empty($e['start']) ? ' · ' . esc_html(self::fmt_time($e['start']) . ' – ' . self::fmt_time($e['end'] ?? '')) : ''; ?></p>
+			<?php if (!empty($e['venue']) || !empty($e['address'])) : ?><p class="acc-next-where"><?php echo esc_html(trim(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? ''])))); ?></p><?php endif; ?>
+			<?php if ($items) : ?><p class="acc-next-items"><?php echo esc_html(implode(' · ', $items)); ?></p><?php endif; ?>
+		</div>
+		<div class="acc-next-side">
+			<?php if ($b['balance'] > 0) : ?>
+				<small><?php echo $b['paid'] > 0 ? 'Still to pay' : 'Amount owed'; ?></small><b class="due"><?php echo esc_html(djp_money($b['balance'])); ?></b>
+				<?php echo self::pay_form($b, true); // phpcs:ignore ?>
+			<?php else : ?>
+				<small>Payment</small><b class="ok">All paid ✓</b><p>You're all set — we'll see you there!</p>
+			<?php endif; ?>
+			<a class="acc-next-link" href="#bk-<?php echo (int) $b['id']; ?>" data-jump="<?php echo (int) $b['id']; ?>">Booking details &amp; options ↓</a>
+		</div>
+	</section>
+		<?php
+	}
+
+	/** One booking card. */
+	private static function render_card($b, $today) {
+		$e = $b['event']; $st = $b['status']; $inv = DJP_Bookings::invoice_url($b);
+		$past = ($e['date'] ?? '') && $e['date'] < $today;
+		$canPay = $st !== 'cancelled' && $b['balance'] > 0;
+		?>
+			<article class="acc-bk st-<?php echo esc_attr($st); ?><?php echo $past ? ' past' : ''; ?>" id="bk-<?php echo (int) $b['id']; ?>">
+				<div class="acc-bk-top">
+					<div class="acc-bk-date"><?php if (!empty($e['date'])) : ?><b><?php echo esc_html(date_i18n('j', strtotime($e['date'] . ' 12:00'))); ?></b><span><?php echo esc_html(date_i18n('M Y', strtotime($e['date'] . ' 12:00'))); ?></span><?php else : ?><b>—</b><?php endif; ?></div>
+					<div class="acc-bk-main">
+						<div class="acc-bk-t"><?php echo esc_html($e['type'] ?: 'Event'); ?> <span class="acc-pill p-<?php echo esc_attr($st); ?>"><?php echo esc_html($past && $st !== 'cancelled' ? 'Done' : self::nice_status($st)); ?></span></div>
+						<div class="acc-bk-m"><?php echo esc_html(self::when_text($e)); ?></div>
+						<div class="acc-bk-items"><?php echo esc_html(implode(' · ', array_slice(array_column($b['quote']['lines'], 'label'), 0, 5))); ?></div>
+					</div>
+					<div class="acc-bk-no">Invoice<br><b><?php echo esc_html($b['number']); ?></b></div>
+				</div>
+				<div class="acc-bk-bot">
+					<div class="acc-bk-amts"><span><small>Total</small><b><?php echo esc_html(djp_money($b['quote']['total'])); ?></b></span><span><small>Paid</small><b><?php echo esc_html(djp_money($b['paid'])); ?></b></span><span class="<?php echo $canPay ? 'due' : ''; ?>"><small><?php echo $canPay ? 'Still to pay' : 'Left to pay'; ?></small><b><?php echo esc_html(djp_money(max(0, $b['balance']))); ?></b></span></div>
+					<div class="acc-bk-act">
+						<a class="acc-btn ghost sm" href="<?php echo esc_url($inv); ?>">See invoice</a>
+						<?php echo self::pay_form($b); // phpcs:ignore ?>
+					</div>
+				</div>
+				<?php echo self::card_extras($b); // phpcs:ignore ?>
+			</article>
+		<?php
 	}
 
 	private static function render_dashboard() {
 		$u = wp_get_current_user();
 		$list = self::bookings_for($u->ID);
 		$today = wp_date('Y-m-d');
-		$upcoming = 0; $due = 0; $paid = 0; $payments = [];
+		$upcoming = []; $past = []; $due = 0; $paid = 0; $payments = [];
 		foreach ($list as $b) {
+			$isPast = $b['status'] === 'cancelled' || (($b['event']['date'] ?? '') !== '' && $b['event']['date'] < $today);
+			if ($isPast) $past[] = $b; else $upcoming[] = $b;
 			if ($b['status'] === 'cancelled') continue;
-			if (($b['event']['date'] ?? '') >= $today) $upcoming++;
 			$due += max(0, $b['balance']);
 			$paid += $b['paid'];
 			foreach ((array) $b['payments'] as $p) $payments[] = $p + ['number' => $b['number'], 'invoice' => DJP_Bookings::invoice_url($b)];
 		}
+		// soonest first for upcoming (no date last), newest first for past
+		usort($upcoming, function ($a, $b) { $x = $a['event']['date'] ?? ''; $y = $b['event']['date'] ?? ''; return ($x === '') - ($y === '') ?: strcmp($x, $y); });
 		usort($payments, function ($a, $b) { return ($b['t'] ?? 0) <=> ($a['t'] ?? 0); });
 		$first = $u->first_name ?: $u->display_name;
 		$logout = wp_logout_url(home_url('/'));
 		$book = DJP_Shortcodes::book_url();
-		$fmtD = function ($d) { return $d ? date_i18n('D, M j, Y', strtotime($d . ' 12:00')) : 'Date to be set'; };
-		$fmtT = function ($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; };
+		$showPay = !class_exists('DJP_Portal') || DJP_Portal::perms()['payments'];
+		$next = $upcoming[0] ?? null;
 		?>
 <div class="acc-dash">
 	<header class="acc-hd">
-		<div><span class="acc-eyebrow">My account</span><h1>Welcome back, <em><?php echo esc_html($first); ?>.</em></h1></div>
-		<div class="acc-hd-btns"><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a><a class="acc-btn ghost" href="<?php echo esc_url($logout); ?>">Log out</a></div>
+		<div><span class="acc-eyebrow">Your account</span><h1>Hey, <em><?php echo esc_html($first); ?>.</em></h1><p class="acc-hd-sub"><?php echo $next ? 'Here\'s everything for your events — pay, add extras and send us your song list.' : 'Ready when you are — book your DJ in a few minutes.'; ?></p></div>
+		<div class="acc-hd-btns"><a class="acc-btn red" href="<?php echo esc_url($book); ?>"><?php echo $list ? 'Book another event' : 'Book a DJ'; ?></a><a class="acc-btn ghost" href="<?php echo esc_url($logout); ?>">Log out</a></div>
 	</header>
 	<?php if (djp_is_staff()) : ?><a class="acc-staff" href="<?php echo esc_url(DJP_FrontAdmin::url()); ?>"><b>You're signed in as <?php echo djp_is_owner() ? 'an admin' : 'a DJ'; ?>.</b> Open DJ Admin to manage bookings, customers<?php echo djp_is_owner() ? ', products and settings' : ''; ?> →</a><?php endif; ?>
 
-	<div class="acc-stats">
-		<div><small>Upcoming events</small><b><?php echo (int) $upcoming; ?></b></div>
-		<div class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Balance due</small><b><?php echo esc_html(djp_money($due)); ?></b></div>
-		<?php if (!class_exists('DJP_Portal') || DJP_Portal::perms()['payments']) : ?><div><small>Paid to date</small><b><?php echo esc_html(djp_money($paid)); ?></b></div><?php endif; ?>
-	</div>
+	<?php if ($next) self::render_next($next); ?>
 
-	<?php $showPay = !class_exists('DJP_Portal') || DJP_Portal::perms()['payments']; ?>
-	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Bookings &amp; invoices</a><?php if ($showPay) : ?><a href="#payments">Payments</a><?php endif; ?><a href="#details">My details</a></nav>
+	<?php if ($list) : ?>
+	<div class="acc-stats<?php echo $next ? ' has-next' : ''; ?>">
+		<div><small>Coming up</small><b><?php echo count(array_filter($upcoming, function ($b) { return $b['status'] !== 'cancelled'; })); ?></b><span><?php echo count($upcoming) === 1 ? 'event' : 'events'; ?></span></div>
+		<div class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Amount owed</small><b><?php echo esc_html(djp_money($due)); ?></b><span><?php echo $due > 0 ? 'across your bookings' : 'nothing to pay'; ?></span></div>
+		<?php if ($showPay) : ?><div><small>Paid so far</small><b><?php echo esc_html(djp_money($paid)); ?></b><span>thank you!</span></div><?php endif; ?>
+	</div>
+	<?php endif; ?>
+
+	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Your events</a><?php if ($showPay) : ?><a href="#payments">Payments</a><?php endif; ?><a href="#details">Your details</a></nav>
 
 	<section class="acc-sec" id="bookings" data-sec>
 		<?php if (!$list) : ?>
-			<div class="acc-empty"><b>No bookings yet.</b><p>Pick a package and add-ons — your invoice is created instantly and shows up right here.</p><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a></div>
-		<?php else : foreach ($list as $b) :
-			$e = $b['event']; $st = $b['status']; $inv = DJP_Bookings::invoice_url($b);
-			$canPay = $st !== 'cancelled' && $b['balance'] > 0;
-			$depAvail = $canPay && $b['paid'] <= 0 && $b['quote']['deposit'] < $b['quote']['total'];
-			$past = ($e['date'] ?? '') && $e['date'] < $today;
-			?>
-			<article class="acc-bk st-<?php echo esc_attr($st); ?><?php echo $past ? ' past' : ''; ?>">
-				<div class="acc-bk-top">
-					<div class="acc-bk-date"><?php if (!empty($e['date'])) : ?><b><?php echo esc_html(date_i18n('j', strtotime($e['date'] . ' 12:00'))); ?></b><span><?php echo esc_html(date_i18n('M Y', strtotime($e['date'] . ' 12:00'))); ?></span><?php else : ?><b>—</b><?php endif; ?></div>
-					<div class="acc-bk-main">
-						<div class="acc-bk-t"><?php echo esc_html($e['type'] ?: 'Event'); ?> <span class="acc-pill p-<?php echo esc_attr($st); ?>"><?php echo esc_html(DJP_Bookings::status_label($st)); ?></span><?php echo $past && $st !== 'cancelled' ? ' <span class="acc-pill">Past</span>' : ''; ?></div>
-						<div class="acc-bk-m"><?php echo esc_html($fmtD($e['date'] ?? '')); ?><?php echo !empty($e['start']) ? ' · ' . esc_html($fmtT($e['start']) . ' – ' . $fmtT($e['end'] ?? '')) : ''; ?><?php echo !empty($e['venue']) ? ' · ' . esc_html($e['venue']) : ''; ?></div>
-						<div class="acc-bk-items"><?php echo esc_html(implode(' · ', array_slice(array_column($b['quote']['lines'], 'label'), 0, 5))); ?></div>
-					</div>
-					<div class="acc-bk-no">Invoice<br><b><?php echo esc_html($b['number']); ?></b></div>
-				</div>
-				<div class="acc-bk-bot">
-					<div class="acc-bk-amts"><span><small>Total</small><b><?php echo esc_html(djp_money($b['quote']['total'])); ?></b></span><span><small>Paid</small><b><?php echo esc_html(djp_money($b['paid'])); ?></b></span><span class="<?php echo $canPay ? 'due' : ''; ?>"><small>Balance</small><b><?php echo esc_html(djp_money(max(0, $b['balance']))); ?></b></span></div>
-					<div class="acc-bk-act">
-						<a class="acc-btn ghost sm" href="<?php echo esc_url($inv); ?>">View invoice</a>
-						<?php if ($canPay) : ?>
-						<form method="post" action="<?php echo esc_url($inv); ?>">
-							<?php if ($depAvail) : ?><button class="acc-btn ghost sm" name="djp_pay" value="deposit">Pay deposit <?php echo esc_html(djp_money($b['quote']['deposit'])); ?></button><?php endif; ?>
-							<button class="acc-btn red sm" name="djp_pay" value="full"><?php echo $b['paid'] > 0 ? 'Pay balance ' : 'Pay in full '; ?><?php echo esc_html(djp_money($b['balance'])); ?></button>
-						</form>
-						<?php endif; ?>
-					</div>
-				</div>
-				<?php echo self::card_extras($b); // phpcs:ignore ?>
-			</article>
-		<?php endforeach; endif; ?>
+			<div class="acc-empty"><b>No events yet — let's change that.</b><p>Pick a package, choose your hours and extras, and your invoice shows up right here.</p><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a></div>
+		<?php else : ?>
+			<?php if ($upcoming) : ?>
+				<h3 class="acc-grp">Coming up <em><?php echo count($upcoming); ?></em></h3>
+				<?php foreach ($upcoming as $b) self::render_card($b, $today); ?>
+			<?php else : ?>
+				<div class="acc-empty sm"><b>Nothing coming up.</b><p>Planning another party? We'd love to be there.</p><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book your next event</a></div>
+			<?php endif; ?>
+			<?php if ($past) : ?>
+				<details class="acc-past"<?php echo $upcoming ? '' : ' open'; ?>>
+					<summary><span>Past &amp; cancelled</span> <em><?php echo count($past); ?></em></summary>
+					<div class="acc-past-in"><?php foreach ($past as $b) self::render_card($b, $today); ?></div>
+				</details>
+			<?php endif; ?>
+		<?php endif; ?>
 	</section>
 
 	<?php if ($showPay) : ?><section class="acc-sec" id="payments" data-sec hidden>
-		<?php if (!$payments) : ?><div class="acc-empty"><b>No payments yet.</b><p>Card payments and any cash or bank payments we record show up here.</p></div>
+		<?php if (!$payments) : ?><div class="acc-empty"><b>No payments yet.</b><p>When you pay by card — or we record a cash or bank payment — it shows up here.</p></div>
 		<?php else : ?>
 		<div class="acc-table" role="table">
-			<div class="acc-tr th" role="row"><span>Date</span><span>Invoice</span><span>Method</span><span>Amount</span></div>
+			<div class="acc-tr th" role="row"><span>Date</span><span>Invoice</span><span>How</span><span>Amount</span></div>
 			<?php foreach ($payments as $p) : ?>
 			<div class="acc-tr" role="row"><span><?php echo esc_html(date_i18n('M j, Y', (int) $p['t'])); ?></span><span><a href="<?php echo esc_url($p['invoice']); ?>"><?php echo esc_html($p['number']); ?></a></span><span><?php echo esc_html(ucfirst((string) $p['method'])); ?></span><span><b><?php echo esc_html(djp_money($p['amount'])); ?></b></span></div>
 			<?php endforeach; ?>
@@ -409,14 +497,15 @@ class DJP_Accounts {
 
 	<section class="acc-sec" id="details" data-sec hidden>
 		<form class="acc-form acc-profile" data-form="profile" novalidate>
+			<p class="acc-hint">We use these to send your invoices and reach you about your event.</p>
 			<div class="acc-two"><label>First name<input type="text" name="first" value="<?php echo esc_attr($u->first_name); ?>" autocomplete="given-name"></label><label>Last name<input type="text" name="last" value="<?php echo esc_attr($u->last_name); ?>" autocomplete="family-name"></label></div>
 			<div class="acc-two"><label>Email<input type="email" name="email" value="<?php echo esc_attr($u->user_email); ?>" autocomplete="email"></label><label>Phone<input type="tel" name="phone" value="<?php echo esc_attr(self::phone($u->ID)); ?>" autocomplete="tel"></label></div>
-			<fieldset><legend>Change password <small>(optional)</small></legend>
+			<fieldset><legend>New password <small>(only if you want to change it)</small></legend>
 				<div class="acc-two"><label>New password<span class="acc-pw"><input type="password" name="password" autocomplete="new-password"><button type="button" class="acc-eye" aria-label="Show password">Show</button></span></label><label>Current password<span class="acc-pw"><input type="password" name="current" autocomplete="current-password"><button type="button" class="acc-eye" aria-label="Show password">Show</button></span><small>Needed to change your email or password.</small></label></div>
 			</fieldset>
 			<div class="acc-err" role="alert" hidden></div>
 			<div class="acc-ok" role="status" hidden></div>
-			<button type="submit" class="acc-btn red">Save my details</button>
+			<button type="submit" class="acc-btn red">Save changes</button>
 		</form>
 	</section>
 </div>

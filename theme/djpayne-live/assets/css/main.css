@@ -487,3 +487,15 @@ html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.sit
 /* small phones: login / account live in the menu (☰) so the header never overflows */
 @media (max-width:520px){.hd-r .acct-login,.hd-r .acct{display:none}}
 @media (max-width:640px){.page-account{padding-top:100px}}
+/* 1.7.1 — tablets / small laptops (iPad landscape 1024): keep the header inside the screen */
+@media (min-width:961px) and (max-width:1240px){
+ .hd{gap:16px}
+ .hd-r{gap:10px}
+ .nav-list{gap:0}
+ .nav-list a{padding:10px 11px}
+ .hd-book{padding:13px 18px}
+ .hd-r .acct-login{width:42px;padding:0;justify-content:center}
+ .hd-r .acct-login span{display:none}
+}
+/* never let anything push the page sideways (keeps the banner edge to edge) */
+html,body{max-width:100%;overflow-x:clip}

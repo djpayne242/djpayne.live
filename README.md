@@ -33,6 +33,7 @@ The header has a **Log in** button (top right, next to Book now; also in the pho
 - Customers **create an account to book** (switch this off in DJ Admin → Booking form if you want guest bookings). On step 3 of the booking form they just add a password — or tap **I have an account** to log in without losing their choices.
 - They can also sign up or log in on **/account/** (with **Forgot password?**).
 - **Customer dashboard:** upcoming events, balance due, paid to date; every booking with its invoice and **Pay deposit / Pay balance** buttons (secure card payment); a payments list; and **My details** (name, email, phone, password).
+- **Layout (1.7.x):** a big **Your next event** card at the top (countdown, date, venue, what's booked, amount owed with **Secure my date / Pay in full**); totals (Coming up · Amount owed · Paid so far); **Coming up** events first, **Past & cancelled** folded underneath. Friendlier wording throughout (e.g. Payment needed · Date secured · All paid). On phones each card shows the money and pay button first, with the extras under a **Manage booking** menu. Requests answered more than a week ago fold into "Earlier requests".
 - **Self-service on each booking (1.6.0):**
   - **Add-ons & hours** — add services/add-ons or more hours (package, MC, booth…); live price check, invoice updates instantly, you get an email.
   - **Request a change** — new date/time and/or a message. You approve or decline in DJ Admin → Bookings (approving updates the booking); the customer gets your reply by email and on their dashboard.

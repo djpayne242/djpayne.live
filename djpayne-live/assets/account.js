@@ -106,3 +106,21 @@
     f.addEventListener('submit', function (e) { var b = e.submitter; if (b) setTimeout(function () { b.disabled = true; b.textContent = 'Opening secure payment…'; }, 0); });
   });
 })();
+/* 1.7: phone "Manage booking" menu + jump from the next-event card */
+(function () {
+  var root = document.getElementById('djp-acc'); if (!root) return;
+  root.addEventListener('click', function (e) {
+    var m = e.target.closest('.acc-manage');
+    if (m) { var box = m.parentNode, open = !box.classList.contains('open'); box.classList.toggle('open', open); m.setAttribute('aria-expanded', open); return; }
+    var j = e.target.closest('[data-jump]');
+    if (j) {
+      e.preventDefault();
+      var card = document.getElementById('bk-' + j.dataset.jump); if (!card) return;
+      var past = card.closest('details'); if (past) past.open = true;
+      var x = card.querySelector('.acc-bk-x'), mb = card.querySelector('.acc-manage');
+      if (x && mb && getComputedStyle(mb).display !== 'none') { x.classList.add('open'); mb.setAttribute('aria-expanded', 'true'); }
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    }
+  });
+})();
