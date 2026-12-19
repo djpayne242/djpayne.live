@@ -54,12 +54,13 @@
     render();
   }
   window.addEventListener('hashchange', function () { setTab(location.hash.slice(1)); });
+  app.addEventListener('click', function (e) { if (e.target.closest('[data-act=newinv]')) openInvoice(null); });
   window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq) { e.preventDefault(); e.returnValue = ''; } });
 
   function render() {
     if (!S) return;
     var stats = '<div class="fa-stats"><div><small>Confirmed upcoming</small><b>' + S.stats.upcoming + '</b></div><div><small>Awaiting payment</small><b>' + S.stats.waiting + '</b></div><div><small>Outstanding</small><b>' + money(S.stats.owed) + '</b></div>' +
-      (B.owner ? '<a class="fa-stat-link" href="' + esc(B.links.newInvoice) + '">+ New invoice</a>' : '') + '</div>';
+      (B.owner ? '<button type="button" class="fa-stat-link" data-act="newinv">+ New invoice</button>' : '') + '</div>';
     var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
     app.innerHTML = stats + warn + '<div id="fa-view"></div>';
     ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq })[view.tab]();
@@ -82,6 +83,133 @@
     return m;
   }
   function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Link copied'); }).catch(function () { prompt('Copy this link:', text); }); }
+
+  /* =================== INVOICE EDITOR (create / edit) =================== */
+  function refreshStats() {
+    api('state').then(function (r) { S.stats = r.stats; var st = $('.fa-stats'); if (st) { var bs = st.querySelectorAll('b'); bs[0].textContent = r.stats.upcoming; bs[1].textContent = r.stats.waiting; bs[2].textContent = money(r.stats.owed); } }).catch(function () {});
+  }
+  function openInvoice(b) {
+    var st = S.settings || {}, e = b ? b.event : { city: 'Nassau', start: '19:00', end: '23:00' }, c = b ? b.client : {}, o = b ? (b.opts || {}) : {};
+    var picked = {}; (b ? b.items || [] : []).forEach(function (it) { picked[it.id] = it; });
+    var items = S.items.filter(function (it) { return it.active || picked[it.id]; });
+    var dep = o.deposit_pct != null ? o.deposit_pct : (+st.deposit_on ? st.deposit_pct : 100);
+    var taxOn = o.tax != null ? !!o.tax : !!+st.tax_on;
+    var fld = function (name, label, val, type, attr, cls) { return '<label class="fa-iv-f' + (cls ? ' ' + cls : '') + '"><span class="fa-lbl">' + label + '</span><input class="fa-in" name="' + name + '" type="' + (type || 'text') + '" value="' + esc(val == null ? '' : val) + '" ' + (attr || '') + '></label>'; };
+    var types = (S.eventTypes || []).slice(); if (e.type && types.indexOf(e.type) < 0) types.unshift(e.type);
+    var groups = [['package', 'Packages'], ['service', 'Services'], ['addon', 'Add-ons']].map(function (g) {
+      var list = items.filter(function (it) { return it.kind === g[0]; }); if (!list.length) return '';
+      return '<div class="fa-iv-grp"><h4>' + g[1] + (g[0] === 'package' ? ' <small>one per invoice</small>' : '') + '</h4>' + list.map(function (it) {
+        var p = picked[it.id], on = !!p, hourly = it.kind === 'package' || it.unit === 'hour';
+        var minH = it.kind === 'package' ? Math.max(1, +it.included_hours) : Math.max(1, +it.min_hours || 1);
+        var ctl = hourly ? '<label class="fa-iv-n"><span>Hours</span><input class="fa-in" type="number" inputmode="numeric" min="' + minH + '" max="24" step="1" data-h="' + it.id + '" value="' + esc(p && p.hours ? p.hours : '') + '" placeholder="Auto"></label>'
+          : (+it.max_qty > 1 ? '<label class="fa-iv-n"><span>Qty</span><input class="fa-in" type="number" inputmode="numeric" min="1" max="' + (+it.max_qty) + '" step="1" data-q="' + it.id + '" value="' + (p ? p.qty : 1) + '"></label>' : '');
+        return '<div class="fa-iv-it' + (on ? ' on' : '') + '"><label class="fa-iv-ck"><input type="checkbox" data-it="' + it.id + '" data-kind="' + it.kind + '"' + (on ? ' checked' : '') + '><i></i><span><b>' + esc(it.title) + (it.active ? '' : ' (hidden)') + '</b><small>' + esc(priceLabel(it)) + '</small></span></label>' + ctl + '</div>';
+      }).join('') + '</div>';
+    }).join('');
+    var clRow = function (cl) { cl = cl || {}; return '<div class="fa-iv-cl"><input class="fa-in" data-cl="label" placeholder="e.g. Travel to Paradise Island" value="' + esc(cl.label || '') + '" aria-label="Description"><input class="fa-in" data-cl="qty" type="number" inputmode="decimal" min="0.5" step="0.5" value="' + esc(cl.qty || 1) + '" aria-label="Qty"><input class="fa-in" data-cl="price" type="number" inputmode="decimal" step="0.01" placeholder="Price" value="' + esc(cl.price != null ? cl.price : '') + '" aria-label="Price"><button type="button" class="fa-x" data-act="rmcl" aria-label="Remove line">×</button></div>'; };
+    var cust = (o.custom || []);
+    var body = '<div class="fa-iv">' +
+      '<div class="fa-iv-main">' +
+        '<div class="fa-card"><h3>Client</h3>' +
+          (b ? '' : '<label class="fa-iv-f fa-iv-find"><span class="fa-lbl">Existing customer? Start typing a name or email</span><input class="fa-in" data-f="find" list="fa-iv-people" placeholder="Search customers…" autocomplete="off"><datalist id="fa-iv-people"></datalist></label>') +
+          '<div class="fa-iv-g2">' + fld('first', 'First name *', c.first, 'text', 'autocomplete="off"') + fld('last', 'Last name', c.last) + fld('email', 'Email *', c.email, 'email', 'autocomplete="off"') + fld('phone', 'Phone', c.phone, 'tel') + '</div></div>' +
+        '<div class="fa-card"><h3>Event</h3><div class="fa-iv-g2">' +
+          '<label class="fa-iv-f"><span class="fa-lbl">Event type</span><select class="fa-in" name="type">' + types.map(function (t) { return '<option' + (t === e.type ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' +
+          fld('date', 'Date', e.date, 'date') + fld('start', 'Start time', e.start, 'time', 'step="900"') + fld('end', 'End time', e.end, 'time', 'step="900"') +
+          fld('guests', 'Guests', e.guests, 'number', 'min="0" inputmode="numeric"') + fld('venue', 'Venue', e.venue) + fld('address', 'Address', e.address) + fld('city', 'City / Island', e.city) +
+          '<label class="fa-iv-f w2"><span class="fa-lbl">Notes (shown on the invoice)</span><textarea class="fa-in" name="notes" rows="2">' + esc(e.notes || '') + '</textarea></label></div></div>' +
+        '<div class="fa-card"><h3>Items</h3><p class="fa-hint">Hours left on <b>Auto</b> follow the event\'s start and end time.</p>' + (groups || '<p class="fa-hint">No products yet — add some in the Products tab.</p>') +
+          '<div class="fa-iv-grp"><h4>Custom lines <small>anything else — travel, extra setup…</small></h4><div class="fa-iv-cls">' + (cust.length ? cust : [{}]).map(clRow).join('') + '</div><button type="button" class="fa-btn sm ghost" data-act="addcl">+ Add a line</button></div></div>' +
+      '</div>' +
+      '<div class="fa-iv-side"><div class="fa-card fa-iv-sum"><h3>Total</h3><div class="fa-iv-live"><p class="fa-hint">Pick a package, service or add-on — the total updates as you go.</p></div>' +
+        '<div class="fa-iv-opts">' +
+          (+st.newclient_on ? sw('newclient', !!o.newclient, 'New client discount', num(st.newclient_pct) + '% off') : '') +
+          sw('tax', taxOn, 'Add ' + (st.tax_label || 'tax'), num(st.tax_pct) + '%') +
+          '<div class="fa-iv-g2">' + fld('discount_amount', 'Extra discount', o.discount_amount || '', 'number', 'min="0" step="0.01" inputmode="decimal" placeholder="0"') + fld('discount_label', 'Discount name', o.discount_label || 'Discount') + '</div>' +
+          fld('deposit_pct', 'Deposit % <small>(100 = pay in full)</small>', dep, 'number', 'min="1" max="100" step="1" inputmode="numeric"') +
+        '</div></div></div>' +
+    '</div>';
+    var foot = b ? '<button type="button" class="fa-btn red" data-save="view">Save changes</button><button type="button" class="fa-btn ghost" data-save="email">Save &amp; email to client</button><span style="flex:1"></span><button type="button" class="fa-btn ghost" data-act="close">Cancel</button>'
+      : (S.payReady ? '<button type="button" class="fa-btn red" data-save="pay">Create &amp; take card payment</button>' : '') +
+        '<button type="button" class="fa-btn' + (S.payReady ? ' ghost' : ' red') + '" data-save="email">Create &amp; email to client</button><button type="button" class="fa-btn ghost" data-save="view">Create only</button>';
+    var m = sheet(b ? 'Edit invoice ' + esc(b.number) : 'New invoice', body, foot);
+    m.querySelector('.fa-sheet').classList.add('fa-wide');
+    var changed = false, close0 = m.close;
+    m.close = function (force) { if (force !== true && changed && !confirm('Close without saving this invoice?')) return; close0(); };
+    var q = function (n) { var el = m.querySelector('[name="' + n + '"]'); return el ? (el.type === 'checkbox' ? el.checked : el.value.trim()) : ''; };
+    function collect() {
+      var its = [];
+      $$('[data-it]', m).forEach(function (cb) {
+        if (!cb.checked) return;
+        var id = +cb.dataset.it, h = m.querySelector('[data-h="' + id + '"]'), qn = m.querySelector('[data-q="' + id + '"]');
+        var row = { id: id, qty: qn ? (+qn.value || 1) : 1 }; if (h && h.value !== '') row.hours = +h.value; its.push(row);
+      });
+      var cl = $$('.fa-iv-cl', m).map(function (r) { return { label: r.querySelector('[data-cl=label]').value.trim(), qty: +r.querySelector('[data-cl=qty]').value || 1, price: r.querySelector('[data-cl=price]').value }; }).filter(function (x) { return x.label && +x.price; });
+      return {
+        client: { first: q('first'), last: q('last'), email: q('email'), phone: q('phone') },
+        event: { type: q('type'), date: q('date'), start: q('start'), end: q('end'), guests: q('guests'), venue: q('venue'), address: q('address'), city: q('city'), notes: q('notes') },
+        items: its, opts: { newclient: q('newclient'), tax: q('tax'), discount_amount: q('discount_amount'), discount_label: q('discount_label'), deposit_pct: q('deposit_pct') || 100, custom: cl }
+      };
+    }
+    var live = m.querySelector('.fa-iv-live'), timer = null, seq = 0;
+    function drawQ(qt) {
+      if (!qt.lines.length) { live.innerHTML = '<p class="fa-hint">Pick a package, service or add-on — the total updates as you go.</p>'; return; }
+      live.innerHTML = qt.lines.map(function (l) { return '<div class="fa-li"><span><b>' + esc(l.label) + '</b>' + (l.desc ? '<small>' + esc(l.desc) + '</small>' : '') + '</span><span>' + money(l.total) + '</span></div>'; }).join('') +
+        (qt.discounts.length || qt.tax ? '<div class="fa-li"><span>Subtotal</span><span>' + money(qt.subtotal) + '</span></div>' : '') +
+        qt.discounts.map(function (d) { return '<div class="fa-li ok"><span>' + esc(d.label) + '</span><span>-' + money(d.amount) + '</span></div>'; }).join('') +
+        (qt.tax > 0 ? '<div class="fa-li"><span>' + esc(qt.tax_label) + '</span><span>' + money(qt.tax) + '</span></div>' : '') +
+        '<div class="fa-li tot"><span>Total</span><span>' + money(qt.total) + '</span></div>' +
+        (qt.deposit < qt.total ? '<div class="fa-li due"><span>Deposit to secure the date (' + num(qt.deposit_pct) + '%)</span><span>' + money(qt.deposit) + '</span></div>' : '');
+    }
+    function preview() { clearTimeout(timer); timer = setTimeout(function () { var n = ++seq; api('invoice/preview', 'POST', collect()).then(function (r) { if (n === seq) drawQ(r.quote); }).catch(function () {}); }, 250); }
+    m.addEventListener('input', function (ev) { if (ev.target.dataset.f === 'find') return; changed = true; preview(); });
+    m.addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t.dataset.f === 'find') return fillCustomer(t.value);
+      if (t.dataset.it) {
+        if (t.checked && t.dataset.kind === 'package') $$('[data-kind=package]', m).forEach(function (x) { if (x !== t) { x.checked = false; x.closest('.fa-iv-it').classList.remove('on'); } });
+        t.closest('.fa-iv-it').classList.toggle('on', t.checked);
+      }
+      changed = true; preview();
+    });
+    m.addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-act=addcl]')) { var w = document.createElement('div'); w.innerHTML = clRow(); var row = w.firstChild; m.querySelector('.fa-iv-cls').appendChild(row); row.querySelector('input').focus(); return; }
+      var rm = ev.target.closest('[data-act=rmcl]'); if (rm) { var rows = $$('.fa-iv-cl', m); if (rows.length > 1) rm.closest('.fa-iv-cl').remove(); else $$('input', rm.closest('.fa-iv-cl')).forEach(function (i) { i.value = i.dataset.cl === 'qty' ? 1 : ''; }); changed = true; preview(); return; }
+      var sv = ev.target.closest('[data-save]'); if (sv) save(sv.dataset.save);
+    });
+    // existing customers
+    var people = [];
+    if (!b) (CU ? Promise.resolve(CU) : api('customers').then(function (r) { CU = r.customers; return CU; })).then(function (list) {
+      people = list; var dl = m.querySelector('#fa-iv-people'); if (dl) dl.innerHTML = list.map(function (p) { return '<option value="' + esc(p.email) + '">' + esc(p.name + (p.phone ? ' · ' + p.phone : '')) + '</option>'; }).join('');
+    }).catch(function () {});
+    function fillCustomer(v) {
+      v = String(v || '').trim().toLowerCase(); if (!v) return;
+      var p = people.filter(function (x) { return (x.email || '').toLowerCase() === v; })[0]; if (!p) return;
+      var set = function (n, val) { var el = m.querySelector('[name="' + n + '"]'); if (el) el.value = val || ''; };
+      set('first', p.first || (p.name || '').split(' ')[0]); set('last', p.last || (p.name || '').split(' ').slice(1).join(' ')); set('email', p.email); set('phone', p.phone);
+      changed = true; toast('Filled in ' + (p.name || p.email));
+    }
+    function bad(n, msg) { var el = m.querySelector('[name="' + n + '"]'); toast(msg, true); if (el) { el.focus(); el.classList.add('err'); setTimeout(function () { el.classList.remove('err'); }, 2500); } }
+    function save(next) {
+      var d = collect(); d.next = next;
+      if (!d.client.first) return bad('first', 'Please enter the client\'s first name');
+      if (!/^\S+@\S+\.\S+$/.test(d.client.email)) return bad('email', 'Please enter the client\'s email address');
+      if (!d.items.length && !d.opts.custom.length) return toast('Add at least one package, service, add-on or custom line', true);
+      var btns = $$('[data-save]', m); btns.forEach(function (x) { x.disabled = true; });
+      var sb = m.querySelector('[data-save="' + next + '"]'), lbl = sb.innerHTML; sb.textContent = 'Saving…';
+      api(b ? 'invoice/' + b.id : 'invoice', 'POST', d).then(function (r) {
+        toast(r.message);
+        if (r.pay) { changed = false; location.href = r.pay; return; }
+        m.close(true); CU = null;
+        loadBookings(true).then(function (R) {
+          var nb = R.bookings.filter(function (x) { return x.id === r.booking.id; })[0] || r.booking;
+          if (view.tab === 'bookings') drawBookings($('#fa-view'), R);
+          openBooking(nb); refreshStats();
+        }).catch(function () { openBooking(r.booking); });
+      }).catch(function (er) { btns.forEach(function (x) { x.disabled = false; }); sb.innerHTML = lbl; fail(er); });
+    }
+    if (b) preview(); else m.querySelector('[data-f=find]').focus();
+  }
 
   /* =================== BOOKINGS =================== */
   var BK = null;
@@ -163,9 +291,14 @@
       (canPay ? '<form class="fa-pay" novalidate><b>Record a payment</b><div class="fa-pay-f"><label>Amount<input class="fa-in" name="amount" inputmode="decimal" value="' + b.balance.toFixed(2) + '"></label><label>Method<select class="fa-in" name="method"><option>Cash</option><option>Bank transfer</option><option>Card (in person)</option><option>Cheque</option><option>Other</option></select></label><label>Note<input class="fa-in" name="note" placeholder="Optional"></label><button class="fa-btn red" type="submit">Record</button></div></form>' : '') + '</div>' +
       (b.log && b.log.length ? '<details class="fa-log"><summary>History</summary>' + b.log.map(function (l) { return '<div><span>' + esc(fts(l.t)) + '</span> ' + esc(l.m) + '</div>'; }).join('') + '</details>' : '');
     var foot = '<a class="fa-btn" href="' + esc(b.invoice) + '" target="_blank" rel="noopener">View invoice ↗</a><button type="button" class="fa-btn ghost" data-act="copy">Copy invoice link</button>' +
-      (b.edit ? '<a class="fa-btn ghost" href="' + esc(b.edit) + '">Edit invoice</a>' : '') +
+      (b.edit ? '<button type="button" class="fa-btn ghost" data-act="editinv">Edit invoice</button><button type="button" class="fa-btn ghost" data-act="emailinv">Email to client</button>' : '') +
       '<span style="flex:1"></span>' + (b.status === 'cancelled' ? '<button type="button" class="fa-btn" data-act="restore">Restore booking</button>' : '<button type="button" class="fa-btn danger" data-act="cancel">Cancel booking</button>');
     var m = sheet(esc(c.first + ' ' + c.last) + ' · ' + esc(e.type || 'Event'), body, foot);
+    m.addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-act=editinv]')) { m.close(); openInvoice(b); return; }
+      var em = ev.target.closest('[data-act=emailinv]');
+      if (em) { em.disabled = true; em.textContent = 'Sending…'; api('booking/' + b.id + '/email', 'POST', {}).then(function (r) { toast(r.message); }).catch(fail).then(function () { em.disabled = false; em.textContent = 'Email to client'; }); }
+    });
     function updated(nb) {
       var i = BK.bookings.findIndex(function (x) { return x.id === nb.id; }); if (i > -1) BK.bookings[i] = nb;
       m.close(); openBooking(nb); if (view.tab === 'bookings') drawBookings($('#fa-view'), BK);

@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.8.1');
+define('DJL_VER', '1.8.2');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -173,20 +173,28 @@ add_action('admin_notices', function () {
 	if (!current_user_can('activate_plugins') || shortcode_exists('djp_booking')) return;
 	$s = function_exists('get_current_screen') ? get_current_screen() : null;
 	if (!$s || !in_array($s->id, ['dashboard', 'themes', 'plugins'], true)) return;
-	echo '<div class="notice notice-warning"><p><strong>DJ Payne Live theme:</strong> install and activate the <strong>DJ Payne Live</strong> plugin for packages, booking, invoices and card payments. <a href="https://github.com/djpayne242/djpayne.live/releases/latest/download/djpayne-live.zip">Download djpayne-live.zip</a> → <a href="' . esc_url(admin_url('plugin-install.php?tab=upload')) . '">Plugins → Add New → Upload Plugin</a>.</p></div>';
+	echo '<div class="notice notice-warning"><p><strong>DJ Payne Live theme:</strong> install and activate the <strong>DJ Payne Live</strong> plugin for packages, booking, invoices and card payments. <a href="https://github.com/djpayne242/djpayne.live/releases/latest">Download the plugin ZIP (djpayne-live-plugin-…zip)</a> → <a href="' . esc_url(admin_url('plugin-install.php?tab=upload')) . '">Plugins → Add New → Upload Plugin</a>.</p></div>';
 });
 
 /* ---------- one-click theme updates from GitHub (djpayne242/djpayne.live releases) ---------- */
+/* Theme version comes from the ZIP's name (djpayne-live-theme-1.8.2.zip), not the release tag. */
 function djl_gh_release($force = false) {
 	$c = get_site_transient('djl_gh_release');
+	if (is_array($c) && !isset($c['v2'])) $c = null;
 	if (!$force && is_array($c)) return $c;
-	$out = ['version' => '', 'zip' => '', 'url' => 'https://github.com/djpayne242/djpayne.live/releases'];
+	$out = ['version' => '', 'zip' => '', 'url' => 'https://github.com/djpayne242/djpayne.live/releases', 'v2' => 1];
 	$res = wp_remote_get('https://api.github.com/repos/djpayne242/djpayne.live/releases/latest', ['timeout' => 12, 'headers' => ['Accept' => 'application/vnd.github+json', 'User-Agent' => 'DJ-Payne-Live-Theme']]);
 	if (!is_wp_error($res) && wp_remote_retrieve_response_code($res) === 200) {
 		$j = json_decode(wp_remote_retrieve_body($res), true);
-		$out['version'] = ltrim((string) ($j['tag_name'] ?? ''), 'vV');
+		$tag = ltrim((string) ($j['tag_name'] ?? ''), 'vV');
 		$out['url'] = (string) ($j['html_url'] ?? $out['url']);
-		foreach ((array) ($j['assets'] ?? []) as $a) if (($a['name'] ?? '') === 'djpayne-live-theme.zip') $out['zip'] = $a['browser_download_url'];
+		$legacy = '';
+		foreach ((array) ($j['assets'] ?? []) as $a) {
+			$n = (string) ($a['name'] ?? '');
+			if (preg_match('/^djpayne-live-theme-(\d+(?:\.\d+)+)\.zip$/i', $n, $m)) { $out['version'] = $m[1]; $out['zip'] = $a['browser_download_url']; }
+			elseif ($n === 'djpayne-live-theme.zip') $legacy = $a['browser_download_url'];
+		}
+		if (!$out['zip'] && $legacy) { $out['version'] = $tag; $out['zip'] = $legacy; }
 		set_site_transient('djl_gh_release', $out, 6 * HOUR_IN_SECONDS);
 	} else {
 		set_site_transient('djl_gh_release', $out, 30 * MINUTE_IN_SECONDS);

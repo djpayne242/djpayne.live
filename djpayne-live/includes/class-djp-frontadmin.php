@@ -44,7 +44,6 @@ class DJP_FrontAdmin {
 			'logoLight' => DJP_IMG . 'logo-light-bg.png',
 			'links' => [
 				'bookings' => admin_url('admin.php?page=djp-bookings'),
-				'newInvoice' => admin_url('admin.php?page=djp-new'),
 				'payments' => admin_url('admin.php?page=wc-settings&tab=checkout'),
 				'design' => admin_url('admin.php?page=djl-design'),
 				'book' => home_url('/book/'),
@@ -87,6 +86,86 @@ class DJP_FrontAdmin {
 		$r('settings', 'POST', 'save_settings');
 		$r('faq', 'POST', 'save_faq');
 		$r('upload', 'POST', 'upload');
+		// Invoices (create / edit / email) — right here in DJ Admin
+		$r('invoice/preview', 'POST', 'invoice_preview');
+		$r('invoice', 'POST', 'invoice_save');
+		$r('invoice/(?P<id>\d+)', 'POST', 'invoice_save');
+		$r('booking/(?P<id>\d+)/email', 'POST', 'booking_email');
+	}
+
+	/* ---------- invoices ---------- */
+	private static function inv_input(WP_REST_Request $req) {
+		$p = (array) $req->get_json_params();
+		$t = function ($a, $k) { return sanitize_text_field((string) ($a[$k] ?? '')); };
+		$c = (array) ($p['client'] ?? []); $ev = (array) ($p['event'] ?? []); $o = (array) ($p['opts'] ?? []);
+		$client = ['first' => $t($c, 'first'), 'last' => $t($c, 'last'), 'email' => sanitize_email((string) ($c['email'] ?? '')), 'phone' => $t($c, 'phone')];
+		$date = $t($ev, 'date'); $start = $t($ev, 'start'); $end = $t($ev, 'end');
+		$event = [
+			'type' => $t($ev, 'type'), 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '',
+			'start' => preg_match('/^\d{2}:\d{2}$/', $start) ? $start : '', 'end' => preg_match('/^\d{2}:\d{2}$/', $end) ? $end : '',
+			'guests' => (int) ($ev['guests'] ?? 0) ?: '', 'venue' => $t($ev, 'venue'), 'address' => $t($ev, 'address'), 'city' => $t($ev, 'city'),
+			'notes' => sanitize_textarea_field((string) ($ev['notes'] ?? '')),
+		];
+		$items = [];
+		foreach ((array) ($p['items'] ?? []) as $it) {
+			$id = (int) ($it['id'] ?? 0); if (!$id) continue;
+			$row = ['id' => $id, 'qty' => max(1, (int) ($it['qty'] ?? 1))];
+			if (isset($it['hours']) && $it['hours'] !== '' && $it['hours'] !== null) $row['hours'] = (float) $it['hours'];
+			$items[] = $row;
+		}
+		$custom = [];
+		foreach ((array) ($o['custom'] ?? []) as $cl) {
+			$label = sanitize_text_field((string) ($cl['label'] ?? ''));
+			if ($label !== '' && (float) ($cl['price'] ?? 0) != 0) $custom[] = ['label' => $label, 'qty' => max(0.5, (float) ($cl['qty'] ?? 1)), 'price' => (float) $cl['price']];
+		}
+		$opts = ['newclient' => !empty($o['newclient']), 'discount_amount' => max(0, (float) ($o['discount_amount'] ?? 0)), 'discount_label' => sanitize_text_field((string) ($o['discount_label'] ?? 'Discount')) ?: 'Discount',
+			'tax' => !empty($o['tax']), 'deposit_pct' => max(1, min(100, (float) ($o['deposit_pct'] ?? 100))), 'custom' => $custom];
+		return [$client, $event, $items, $opts];
+	}
+
+	/** Live total while the invoice is being built. */
+	public static function invoice_preview(WP_REST_Request $req) {
+		[$client, $event, $items, $opts] = self::inv_input($req);
+		return ['quote' => DJP_Pricing::quote($items, DJP_Pricing::hours($event['start'], $event['end']), $opts)];
+	}
+
+	/** Create (no id) or update an invoice. next: view | email | pay */
+	public static function invoice_save(WP_REST_Request $req) {
+		[$client, $event, $items, $opts] = self::inv_input($req);
+		$id = (int) ($req['id'] ?? 0);
+		$next = sanitize_key((string) ($req->get_param('next') ?: 'view'));
+		if ($client['first'] === '') return self::err('Please enter the client\'s first name.');
+		if (!is_email($client['email'])) return self::err('Please enter the client\'s email address.');
+		$hours = DJP_Pricing::hours($event['start'], $event['end']);
+		if (!DJP_Pricing::quote($items, $hours, $opts)['lines']) return self::err('Add at least one package, service, add-on or custom line.');
+		if ($id) {
+			$b = DJP_Bookings::get($id);
+			if (!$b) return self::err('Invoice not found.', 404);
+			$b['client'] = $client; $b['event'] = array_merge($b['event'], $event);
+			DJP_Bookings::save($id, $b);
+			DJP_Bookings::reprice($id, $items, $hours, $opts);
+			$msg = 'Invoice ' . $b['number'] . ' saved';
+		} else {
+			$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => $opts, 'source' => 'admin', 'send_now' => false]);
+			if (is_wp_error($id)) return self::err($id->get_error_message());
+			$msg = 'Invoice ' . DJP_Bookings::get($id)['number'] . ' created';
+		}
+		$b = DJP_Bookings::get($id);
+		$out = ['booking' => self::booking_out($b)];
+		if ($next === 'email') $msg .= DJP_Emails::send_invoice($id) ? ' and emailed to ' . $client['email'] : ' — but the email could not be sent';
+		if ($next === 'pay') {
+			$url = DJP_Woo::pay_url($b, $b['quote']['deposit'] < $b['quote']['total'] ? 'deposit' : 'full');
+			if (is_wp_error($url)) $msg .= '. ' . $url->get_error_message(); else $out['pay'] = $url;
+		}
+		$out['message'] = $msg;
+		return $out;
+	}
+
+	public static function booking_email(WP_REST_Request $req) {
+		$b = DJP_Bookings::get((int) $req['id']);
+		if (!$b) return self::err('Invoice not found.', 404);
+		if (!DJP_Emails::send_invoice($b['id'])) return self::err('The email could not be sent. Check the site\'s email (SMTP) settings.', 500);
+		return ['message' => 'Invoice emailed to ' . $b['client']['email'], 'booking' => self::booking_out(DJP_Bookings::get($b['id']))];
 	}
 
 	public static function state() {
@@ -111,6 +190,7 @@ class DJP_FrontAdmin {
 			'stats' => ['upcoming' => $up, 'owed' => round($owed, 2), 'waiting' => $waiting],
 			'payReady' => DJP_Woo::has_gateway(),
 			'owner' => djp_is_owner(),
+			'eventTypes' => DJP_Settings::event_types(),
 		];
 		if (!djp_is_owner()) unset($out['settings'], $out['blocked'], $out['faq']); // DJs: bookings & customers only
 		return $out;
@@ -133,7 +213,8 @@ class DJP_FrontAdmin {
 			'requests' => array_values(array_reverse((array) ($b['requests'] ?? []))),
 			'reqOpen' => (bool) array_filter((array) ($b['requests'] ?? []), function ($q) { return $q['status'] === 'open'; }),
 			'songs' => (array) ($b['songs'] ?? []),
-			'edit' => djp_is_owner() ? admin_url('admin.php?page=djp-new&edit=' . $b['id']) : '',
+			'items' => array_values((array) ($b['items'] ?? [])), 'opts' => (array) ($b['opts'] ?? []),
+			'edit' => djp_is_owner(),
 		];
 	}
 

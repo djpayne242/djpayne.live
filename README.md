@@ -5,15 +5,17 @@ The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** f
 ## Downloads (latest release)
 | File | What it is | Where to upload |
 |---|---|---|
-| [`djpayne-live-theme.zip`](https://github.com/djpayne242/djpayne.live/releases/latest/download/djpayne-live-theme.zip) | **Theme** — the website design (home with your banner photo, services, about, FAQ, contact, book pages, Day/Night/Auto switch) | **Appearance → Themes → Add New → Upload Theme** |
-| [`djpayne-live.zip`](https://github.com/djpayne242/djpayne.live/releases/latest/download/djpayne-live.zip) | **Plugin** — packages & services, booking form, invoices, card payments, `/dj-admin/`, FAQ, Preview / Go live | **Plugins → Add New → Upload Plugin** |
+| [`djpayne-live-theme-<version>.zip`](https://github.com/djpayne242/djpayne.live/releases/latest) | **Theme** — the website design (home with your banner photo, services, about, FAQ, contact, book pages, Day/Night/Auto switch) | **Appearance → Themes → Add New → Upload Theme** |
+| [`djpayne-live-plugin-<version>.zip`](https://github.com/djpayne242/djpayne.live/releases/latest) | **Plugin** — packages & services, booking form, invoices, card payments, `/dj-admin/`, FAQ, Preview / Go live | **Plugins → Add New → Upload Plugin** |
 
 Both carry the same version number and are published together in every [release](https://github.com/djpayne242/djpayne.live/releases).
 
+Each release has **djpayne-live-plugin-<version>.zip** and **djpayne-live-theme-<version>.zip** — the number in the name is that part's version, and it's what WordPress updates to. (Releases up to 1.8.x also carry `djpayne-live.zip` / `djpayne-live-theme.zip` copies so older installs can still update — you can ignore those.)
+
 ## Install
 1. **Back up the site.** If you installed the older separate *DJ Payne Bookings & Invoices* plugin or the theme from the old DJPayneLive repo, deactivate and delete them first.
-2. Upload and **activate the plugin** (`djpayne-live.zip`). If an older DJ Payne Live is installed, choose **Replace current with uploaded**.
-3. Upload the **theme** (`djpayne-live-theme.zip`) — you don't need to activate it yet.
+2. Upload and **activate the plugin** (`djpayne-live-plugin-<version>.zip`). If an older DJ Payne Live is installed, choose **Replace current with uploaded**.
+3. Upload the **theme** (`djpayne-live-theme-<version>.zip`) — you don't need to activate it yet.
 4. The site starts in **Preview mode**: you (logged-in admin) and anyone with your private preview link see the new design; visitors still see the current site.
 5. **DJ Bookings → Website design** → copy the preview link, or click **Go live** when you're happy. Switch back to your old theme any time.
 
@@ -39,6 +41,10 @@ From 1.3.0 on, the plugin and the theme check this repository and **install new 
 The header has a **Log in** button (top right, next to Book now; also in the phone menu). Once logged in it becomes the person's initial with a menu:
 - **Customers:** My dashboard · My bookings & invoices · My details · Book a DJ · Log out
 - **Admins and DJs:** DJ Admin · My account · Book a DJ · Log out (admins also get WordPress dashboard)
+
+## Invoices in DJ Admin (1.8.2)
+
+In **djpayne.live/dj-admin/** click **+ New invoice**: pick an existing customer or type a new one, add the event details, tick packages, services and add-ons (set hours or quantities), add custom lines, discounts, VAT and the deposit %. The total updates as you go. Then **Create & take card payment**, **Create & email to client** or **Create only**. Open any booking to **Edit invoice** or **Email to client**. No need to go into WordPress.
 
 ## Customer accounts — djpayne.live/account/
 - Customers **create an account to book** (switch this off in DJ Admin → Booking form if you want guest bookings). On step 3 of the booking form they just add a password — or tap **I have an account** to log in without losing their choices.

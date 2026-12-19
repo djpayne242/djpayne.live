@@ -3,12 +3,15 @@ if (!defined('ABSPATH')) exit;
 
 /**
  * One-click updates from GitHub: checks the latest release of djpayne242/djpayne.live and offers its
- * djpayne-live.zip asset through the normal WordPress "Update available" flow.
+ * plugin ZIP through the normal WordPress "Update available" flow.
+ *
+ * The plugin's version comes from the ZIP's name (djpayne-live-plugin-1.8.2.zip), not from the release tag,
+ * so a theme-only release never shows a plugin update. Older releases (djpayne-live.zip) fall back to the tag.
  */
 class DJP_Updater {
 	const REPO = 'djpayne242/djpayne.live';
-	const ASSET = 'djpayne-live.zip';
-	const CACHE = 'djp_gh_release';
+	const ASSET = 'djpayne-live.zip'; // legacy name
+	const CACHE = 'djp_gh_release_v2';
 
 	public static function init() {
 		add_filter('pre_set_site_transient_update_plugins', [__CLASS__, 'inject']);
@@ -29,11 +32,17 @@ class DJP_Updater {
 		$out = ['version' => '', 'zip' => '', 'notes' => '', 'url' => 'https://github.com/' . self::REPO . '/releases', 'date' => ''];
 		if (!is_wp_error($res) && wp_remote_retrieve_response_code($res) === 200) {
 			$j = json_decode(wp_remote_retrieve_body($res), true);
-			$out['version'] = ltrim((string) ($j['tag_name'] ?? ''), 'vV');
+			$tag = ltrim((string) ($j['tag_name'] ?? ''), 'vV');
 			$out['notes'] = (string) ($j['body'] ?? '');
 			$out['url'] = (string) ($j['html_url'] ?? $out['url']);
 			$out['date'] = (string) ($j['published_at'] ?? '');
-			foreach ((array) ($j['assets'] ?? []) as $a) if (($a['name'] ?? '') === self::ASSET) $out['zip'] = $a['browser_download_url'];
+			$legacy = '';
+			foreach ((array) ($j['assets'] ?? []) as $a) {
+				$n = (string) ($a['name'] ?? '');
+				if (preg_match('/^djpayne-live-plugin-(\d+(?:\.\d+)+)\.zip$/i', $n, $m)) { $out['version'] = $m[1]; $out['zip'] = $a['browser_download_url']; }
+				elseif ($n === self::ASSET) $legacy = $a['browser_download_url'];
+			}
+			if (!$out['zip'] && $legacy) { $out['version'] = $tag; $out['zip'] = $legacy; }
 			set_site_transient(self::CACHE, $out, 6 * HOUR_IN_SECONDS);
 		} else {
 			set_site_transient(self::CACHE, $out, 30 * MINUTE_IN_SECONDS); // try again later
