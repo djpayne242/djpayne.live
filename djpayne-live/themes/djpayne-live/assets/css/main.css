@@ -449,3 +449,4 @@ html[data-theme=light] .djp-card-pk.is-featured{background:linear-gradient(180de
  .nav{background:#0a0a0b}
  html[data-theme=light] .nav{background:#f7f5f1}
 }
+.djp-grp-h{font-family:var(--font-display);font-weight:400}

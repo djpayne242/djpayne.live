@@ -17,6 +17,18 @@ One plugin with the complete new **djpayne.live**: the modern black/white/red de
 
 > Using LiteSpeed Cache: preview pages are never cached, and the cache is purged automatically when you go live or switch back.
 
+## Front-end admin — djpayne.live/dj-admin/
+Log in as an admin, then open **/dj-admin/** (or click **🎛 DJ Admin** in the top bar). Works on phone and computer.
+- **Products & packages** — add, edit, duplicate, delete, hide/show, reorder; change prices, hours, extra-hour rates, quantities, photos (upload from your phone), descriptions and "what's included" lists. Live preview of what customers will see.
+- **Categories** — main categories and subcategories (e.g. Lighting › Uplighting). The booking form and Services page are grouped in this order.
+- **Booking form** — which fields to ask (guests, venue/address, notes), event types, intro message, deposit %, new-client discount, tax, bookings per day, minimum notice, blocked dates, terms, business details.
+- **FAQ page** — add, edit, reorder and delete questions. Shown on **/faq/** (created automatically) and the first 6 on the Services page.
+
+## Updates
+Every change is published here as a new **Release** with `djpayne-live.zip`.
+From version **1.2.0** the plugin updates itself from this repository: WordPress shows **"Update available"** under Plugins (click **update now**), or use **Check for updates** on the plugin row.
+If your site is on 1.1.0 or older, upload 1.2.0 once (Plugins → Add New → Upload Plugin → Replace current); after that updates are one click.
+
 ## What's inside
 - **Design** (bundled theme, shown in Preview/Live): Home with your hero photo, Services & Packages, About & team, Book, Contact — bold hip-hop headlines, works on phones and tablets. Old `/request-quote/` and `/pricing/` links redirect to the new pages.
 - **Online booking** at `/book/` (created automatically): choose a package or build your own → event date/times/venue → details → **invoice created instantly** and emailed → **pay 50% deposit or in full by card**, balance later from the same link.
@@ -26,7 +38,7 @@ One plugin with the complete new **djpayne.live**: the modern black/white/red de
 - **WooCommerce → Settings → Payments**: enable a card gateway that works in The Bahamas (e.g. PayPal Payments or your bank's gateway). Invoices are paid on WooCommerce's secure pay page.
 - Install an SMTP plugin (e.g. WP Mail SMTP) so invoice emails reach inboxes.
 - Review starter prices in **Packages & Services** (MC/Host, Low Fog, Uplighting, Party Lighting, Bistro Lights, Staging and the three packages are starting values).
-- Phone, hours, social links and hero text: **Appearance → Customize → DJ Payne Live** (while live) .
+- Phone, hours, social links and hero text: **Appearance → Customize → DJ Payne Live** (while live).
 
 ## Shortcodes
 `[djp_booking]` booking form · `[djp_packages]` package cards · `[djp_services kind="service,addon" limit="8"]` service cards

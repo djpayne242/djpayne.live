@@ -63,8 +63,8 @@ class DJP_Catalog {
 	}
 
 	/** Public catalog used by the booking form, the site and pricing. */
-	public static function items($kind = null) {
-		$q = get_posts(['post_type' => self::PT, 'post_status' => 'publish', 'numberposts' => -1, 'orderby' => ['menu_order' => 'ASC', 'date' => 'ASC']]);
+	public static function items($kind = null, $all = false) {
+		$q = get_posts(['post_type' => self::PT, 'post_status' => $all ? ['publish', 'draft', 'pending', 'private'] : 'publish', 'numberposts' => -1, 'orderby' => ['menu_order' => 'ASC', 'date' => 'ASC']]);
 		$out = [];
 		foreach ($q as $p) {
 			$m = self::meta($p->ID);
@@ -77,7 +77,10 @@ class DJP_Catalog {
 				'description' => wp_strip_all_tags($p->post_content),
 				'features' => array_values(array_filter(array_map('trim', explode("\n", (string) $m['features'])))),
 				'image' => self::image($p->ID),
-			];
+				'image_id' => (int) get_post_thumbnail_id($p->ID),
+				'active' => $p->post_status === 'publish',
+				'order' => (int) $p->menu_order,
+			] + (class_exists('DJP_Categories') ? DJP_Categories::of($p->ID) : []);
 		}
 		return $out;
 	}

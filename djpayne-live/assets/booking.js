@@ -64,14 +64,29 @@
         var r = el('div', 'djp-opt'); r.dataset.id = i.id;
         r.innerHTML = '<button type="button" class="o-tog" aria-pressed="false">' + (i.image ? '<span class="o-thumb" style="background-image:url(' + esc(i.image) + ')"></span>' : '') +
           '<span class="o-txt"><span class="o-t">' + esc(i.title) + '</span><span class="o-d">' + esc(i.short) + '</span></span>' +
-          '<span class="o-pr">' + esc(unitLabel(i)) + (i.unit === 'hour' && i.min_hours ? '<small>min ' + num(i.min_hours) + ' hrs</small>' : '') + '</span><span class="o-chk" aria-hidden="true"></span></button>' +
+          '<span class="o-pr">' + (i.unit === 'hour' ? short(i.price) + ' / hr' : short(i.price)) + (i.unit === 'hour' && i.min_hours ? '<small>min ' + num(i.min_hours) + ' hrs</small>' : (i.unit !== 'hour' && i.price_note ? '<small>' + esc(i.price_note) + '</small>' : '')) + '</span><span class="o-chk" aria-hidden="true"></span></button>' +
           (i.unit === 'event' && i.max_qty > 1 ? '<span class="o-qty" hidden><button type="button" data-q="-1" aria-label="Less">−</button><b>1</b><button type="button" data-q="1" aria-label="More">+</button></span>' : '');
         r.querySelector('.o-tog').addEventListener('click', function () { if (state.picks[i.id]) delete state.picks[i.id]; else state.picks[i.id] = 1; sync(); });
         r.querySelectorAll('[data-q]').forEach(function (b) {
           b.addEventListener('click', function () { var q = (state.picks[i.id] || 1) + +b.dataset.q; state.picks[i.id] = Math.max(1, Math.min(i.max_qty, q)); sync(); });
         });
+        r.dataset.grp = i.cat_id || 0;
         (i.kind === 'addon' ? ad : sv).appendChild(r);
       }
+    });
+    // Group services and add-ons under their category / subcategory headings.
+    [sv, ad].forEach(function (list) {
+      var rows = [].slice.call(list.children);
+      if (!rows.some(function (x) { return +x.dataset.grp; })) return;
+      rows.sort(function (a, b) { var A = byId[a.dataset.id], B = byId[b.dataset.id]; return (A.cat_rank || 9999) - (B.cat_rank || 9999) || (A.order || 0) - (B.order || 0); });
+      var lastMain = null, lastGrp = null;
+      rows.forEach(function (row) {
+        var it = byId[row.dataset.id], main = it.parent || it.cat || 'More', sub = it.parent ? it.cat : '';
+        if (main !== lastMain) { list.appendChild(el('div', 'djp-grp', esc(main))); lastMain = main; lastGrp = null; }
+        if (sub && row.dataset.grp !== lastGrp) list.appendChild(el('div', 'djp-grp-sub', esc(sub)));
+        lastGrp = row.dataset.grp;
+        list.appendChild(row);
+      });
     });
     [pk, sv, ad].forEach(function (l) { if (!l.children.length) { l.previousElementSibling.hidden = true; l.hidden = true; } });
   }
@@ -119,6 +134,7 @@
       if (val('date') < S.min_date) return ['Online bookings need a little notice — choose ' + new Date(S.min_date + 'T12:00:00').toLocaleDateString() + ' or later, or call us.', 'date'];
       if ((S.full || []).indexOf(val('date')) > -1) return ['Sorry, that date is fully booked. Please pick another date.', 'date'];
       if (!hours()) return ['Choose your start and end times.', 'start'];
+      var ad = form.elements.address; if (ad && ad.required && !val('address')) return ['Enter the event address.', 'address'];
     }
     if (step === 3) {
       if (!val('first')) return ['Enter your first name.', 'first'];
@@ -159,7 +175,7 @@
       .then(function (res) {
         if (res.ok && res.j.invoice) { root.classList.add('done'); window.location.href = res.j.invoice; return; }
         var f = res.j && res.j.data && res.j.data.fields ? Object.keys(res.j.data.fields)[0] : null;
-        var stepOf = { items: 1, type: 2, date: 2, start: 2, first: 3, last: 3, email: 3, phone: 3 };
+        var stepOf = { items: 1, type: 2, date: 2, start: 2, address: 2, first: 3, last: 3, email: 3, phone: 3 };
         if (f && stepOf[f] && stepOf[f] !== state.step) go(stepOf[f]);
         showErr((res.j && res.j.message) || 'Something went wrong — please try again.', f === 'items' ? null : f);
         btns.forEach(function (b) { b.disabled = false; b.textContent = 'Get my invoice'; });

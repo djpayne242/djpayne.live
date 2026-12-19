@@ -21,13 +21,8 @@ djl_page_hero('Packages &amp; <em>services</em>', 'Transparent pricing', 'hero/h
 <section class="sec how sec-alt">
 	<div class="wrap">
 		<div class="sec-hd center reveal"><div><span class="eyebrow">Good to know</span><h2>Booking <em>questions.</em></h2></div></div>
-		<div class="faq reveal">
-			<details open><summary>How do I secure my date?</summary><p>Book online and pay the deposit shown on your invoice by credit card. Your date is reserved as soon as the deposit is received.</p></details>
-			<details><summary>When is the balance due?</summary><p>Any remaining balance is due before your event. Use the same invoice link to pay it online at any time.</p></details>
-			<details><summary>Can I customise a package?</summary><p>Yes — start with a package and add services or effects, or build your own booking from scratch. For anything unusual, call us and we'll create a custom invoice.</p></details>
-			<details><summary>Do you travel to other islands?</summary><p>We play events across New Providence and the Family Islands. Travel and accommodation are quoted separately and added to your invoice.</p></details>
-			<details><summary>Which cards do you accept?</summary><p>All major credit and debit cards through our secure online checkout. We never see or store your card number.</p></details>
-		</div>
+		<div class="reveal"><?php echo do_shortcode('[djp_faq limit="6"]'); ?></div>
+		<p class="center reveal" style="margin-top:26px"><a class="btn btn-line" href="<?php echo esc_url(home_url('/faq/')); ?>">All questions</a></p>
 	</div>
 </section>
 <?php get_footer();

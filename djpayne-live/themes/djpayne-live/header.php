@@ -9,7 +9,7 @@
 <body <?php body_class(); ?>>
 <?php wp_body_open(); ?>
 <a class="skip" href="#main">Skip to content</a>
-<header class="site-header<?php echo (is_front_page() || is_page(['services', 'about', 'contact', 'book'])) ? ' is-over' : ''; ?>" id="top">
+<header class="site-header<?php echo (is_front_page() || is_page(['services', 'about', 'contact', 'book', 'faq'])) ? ' is-over' : ''; ?>" id="top">
 	<div class="wrap hd">
 		<a class="brand" href="<?php echo esc_url(home_url('/')); ?>" aria-label="<?php bloginfo('name'); ?> — home">
 			<?php if (has_custom_logo()) { echo wp_get_attachment_image(get_theme_mod('custom_logo'), 'medium', false, ['class' => 'brand-img', 'alt' => get_bloginfo('name')]); }

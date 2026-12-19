@@ -144,3 +144,18 @@
 }
 .djp-ph h2,.djp-opt-pk .o-t,.pk-body h3{font-weight:400!important;text-transform:uppercase;letter-spacing:.02em}
 .djp-opt-pk .o-t{font-size:22px}.pk-body h3{font-size:28px}
+
+/* category headings, intro */
+.djp-grp{grid-column:1/-1;margin:14px 0 2px;font-size:12px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--dj-gold2)}
+.djp-grp:first-child{margin-top:0}
+.djp-grp-sub{grid-column:1/-1;margin:4px 0 0;font-size:13px;font-weight:700;color:var(--dj-mut)}
+.djp-intro{margin:0 0 22px;padding:16px 18px;border-radius:14px;border:1px solid rgba(255,90,95,.35);background:rgba(227,27,35,.08);color:var(--dj-ink);font-size:15px;line-height:1.55}
+.djp-grp-h{margin:34px 0 14px;font-size:22px;text-transform:uppercase;letter-spacing:.02em}
+.djp-grp-h:first-child{margin-top:0}
+.djp-grp-s{margin:-4px 0 12px;font-size:13px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--dj-mut)}
+.djp-cards-sv+.djp-grp-h,.djp-cards-sv+.djp-grp-s{margin-top:30px}
+
+/* quantity picker on its own line; price notes under the price */
+.djp-opt{flex-wrap:wrap}
+.djp-opt .o-qty{width:100%;justify-content:flex-end;padding:0 14px 12px;margin-top:-4px}
+.o-pr small{white-space:normal;max-width:120px}

@@ -3,7 +3,7 @@
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
  * Description: The complete new djpayne.live in one plugin — modern site design, online booking for packages and services, instant invoices and credit-card payment through WooCommerce. Starts in Preview mode: only admins (or people with your private preview link) see the new design until you click "Go live".
- * Version:     1.1.0
+ * Version:     1.2.0
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,7 +20,7 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.1.0');
+define('DJP_VERSION', '1.2.0');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
@@ -38,6 +38,10 @@ require_once DJP_DIR . 'includes/class-djp-invoice.php';
 require_once DJP_DIR . 'includes/class-djp-rest.php';
 require_once DJP_DIR . 'includes/class-djp-shortcodes.php';
 require_once DJP_DIR . 'includes/class-djp-admin.php';
+require_once DJP_DIR . 'includes/class-djp-categories.php';
+require_once DJP_DIR . 'includes/class-djp-faq.php';
+require_once DJP_DIR . 'includes/class-djp-frontadmin.php';
+require_once DJP_DIR . 'includes/class-djp-updater.php';
 
 DJP_Catalog::init();
 DJP_Bookings::init();
@@ -46,6 +50,10 @@ DJP_Invoice::init();
 DJP_REST::init();
 DJP_Shortcodes::init();
 if (is_admin()) DJP_Admin::init();
+DJP_Categories::init();
+DJP_FAQ::init();
+DJP_FrontAdmin::init();
+DJP_Updater::init();
 
 function djp_money($amount) {
 	$amount = (float) $amount;
@@ -207,6 +215,8 @@ register_activation_hook(__FILE__, function () {
 	DJP_Catalog::register();
 	DJP_Bookings::register();
 	DJP_Invoice::rewrite();
+	DJP_Categories::register();
+	DJP_FrontAdmin::rewrite();
 	DJP_Catalog::seed();
 	if (!get_option(DJL_Design::OPT)) update_option(DJL_Design::OPT, 'preview');
 	DJL_Design::key();

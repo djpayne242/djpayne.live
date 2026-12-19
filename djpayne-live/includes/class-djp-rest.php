@@ -83,6 +83,7 @@ class DJP_REST {
 		}
 		if (!preg_match('/^\d{1,2}:\d{2}$/', $event['start']) || !preg_match('/^\d{1,2}:\d{2}$/', $event['end'])) $errors['start'] = 'Choose start and end times.';
 		if ($event['type'] === '') $errors['type'] = 'Choose your event type.';
+		if (DJP_Settings::get('f_venue') && DJP_Settings::get('f_address_req') && $event['address'] === '') $errors['address'] = 'Enter the event address.';
 		$items = self::items($p['items'] ?? []);
 		if (!$items) $errors['items'] = 'Choose at least one package, service or add-on.';
 		if ($errors) return new WP_Error('djp_invalid', reset($errors), ['status' => 422, 'fields' => $errors]);

@@ -22,6 +22,7 @@
 				<li><a href="<?php echo esc_url(home_url('/services/')); ?>">Packages &amp; services</a></li>
 				<li><a href="<?php echo esc_url(home_url('/about/')); ?>">About &amp; team</a></li>
 				<li><a href="<?php echo esc_url(djl_book_url()); ?>">Book online</a></li>
+				<li><a href="<?php echo esc_url(home_url('/faq/')); ?>">FAQ</a></li>
 				<li><a href="<?php echo esc_url(home_url('/contact/')); ?>">Contact</a></li>
 				<li><a href="<?php echo esc_url(djl('youtube')); ?>" target="_blank" rel="noopener">Mix CDs on YouTube</a></li>
 			</ul>

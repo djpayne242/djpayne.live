@@ -25,6 +25,11 @@ class DJP_Settings {
 			'invoice_prefix'  => 'DJP',
 			'terms'           => "A deposit secures your date; the balance is due before the event. Deposits are non-refundable within 14 days of the event. Overtime on the night is billed at the hourly rate.",
 			'thanks'          => "Thank you for booking with Dj Payne Live — we can't wait to make your event unforgettable.",
+			'f_guests'        => 1,
+			'f_venue'         => 1,
+			'f_address_req'   => 0,
+			'f_notes'         => 1,
+			'form_intro'      => '',
 			'event_types'     => "Wedding\nBirthday\nAnniversary\nCorporate Event\nClub Night\nConcert\nBoat Cruise\nPool Party\nBaby Shower\nWedding Shower\nEngagement\nCook Out\nFundraiser\nFloat Parade\nSports Event\nOther",
 		];
 	}
@@ -40,15 +45,24 @@ class DJP_Settings {
 	}
 
 	public static function event_types() {
-		return array_values(array_filter(array_map('trim', explode("\n", (string) self::get('event_types')))));
+		return self::event_types_from(self::get('event_types'));
+	}
+
+	public static function event_types_from($text) {
+		return array_values(array_filter(array_map('trim', explode("\n", (string) $text))));
+	}
+
+	/** On/off settings (missing = off when saving). */
+	public static function is_switch($k) {
+		return in_array($k, ['deposit_on', 'newclient_on', 'tax_on'], true) || strpos($k, 'f_') === 0;
 	}
 
 	public static function save($in) {
 		$d = self::defaults();
 		$out = [];
 		foreach ($d as $k => $def) {
-			if (is_int($def)) $out[$k] = isset($in[$k]) ? max(0, (int) $in[$k]) : (in_array($k, ['deposit_on', 'newclient_on', 'tax_on'], true) ? 0 : $def);
-			elseif (in_array($k, ['business_addr', 'terms', 'thanks', 'event_types'], true)) $out[$k] = sanitize_textarea_field(wp_unslash($in[$k] ?? $def));
+			if (is_int($def)) $out[$k] = isset($in[$k]) ? max(0, (int) $in[$k]) : (self::is_switch($k) ? 0 : $def);
+			elseif (in_array($k, ['business_addr', 'terms', 'thanks', 'event_types', 'form_intro'], true)) $out[$k] = sanitize_textarea_field(wp_unslash($in[$k] ?? $def));
 			elseif (in_array($k, ['business_email', 'notify_email'], true)) $out[$k] = sanitize_email(wp_unslash($in[$k] ?? $def));
 			else $out[$k] = sanitize_text_field(wp_unslash($in[$k] ?? $def));
 		}

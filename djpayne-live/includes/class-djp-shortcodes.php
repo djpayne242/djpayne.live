@@ -39,6 +39,7 @@ class DJP_Shortcodes {
 			'terms' => DJP_Settings::get('terms'),
 		];
 		wp_add_inline_script('djp-booking', 'window.DJP_BOOK=' . wp_json_encode($data) . ';', 'before');
+		$S = DJP_Settings::all();
 		ob_start(); ?>
 <div class="djp-book" id="djp-book" data-step="1">
 	<noscript><p class="djp-alert">Please enable JavaScript to book online, or call <?php echo esc_html(DJP_Settings::get('business_phone')); ?>.</p></noscript>
@@ -50,6 +51,7 @@ class DJP_Shortcodes {
 	<div class="djp-grid">
 		<form class="djp-main" novalidate autocomplete="on">
 			<section class="djp-pane" data-pane="1">
+				<?php if (trim((string) $S['form_intro']) !== '') : ?><div class="djp-intro"><?php echo nl2br(esc_html($S['form_intro'])); ?></div><?php endif; ?>
 				<header class="djp-ph"><h2>Start with a package</h2><p>Pick a curated package — or skip it and build your own below.</p></header>
 				<div class="djp-pk" data-list="package"></div>
 				<header class="djp-ph"><h2>Services</h2><p>Hourly services are priced by the length of your event.</p></header>
@@ -63,13 +65,15 @@ class DJP_Shortcodes {
 				<div class="djp-fields">
 					<label class="w2">Event type<select name="type" required><option value="">Select…</option></select></label>
 					<label>Event date<input type="date" name="date" required></label>
-					<label>Number of guests<input type="number" name="guests" min="1" max="5000" inputmode="numeric" placeholder="e.g. 150"></label>
+					<?php if ($S['f_guests']) : ?><label>Number of guests<input type="number" name="guests" min="1" max="5000" inputmode="numeric" placeholder="e.g. 150"></label><?php else : ?><span></span><?php endif; ?>
 					<label>Start time<input type="time" name="start" step="900" required value="19:00"></label>
 					<label>End time<input type="time" name="end" step="900" required value="23:00"></label>
 					<div class="djp-hours w2" aria-live="polite"></div>
+					<?php if ($S['f_venue']) : ?>
 					<label class="w2">Venue name<input type="text" name="venue" placeholder="e.g. Baha Mar, private residence…"></label>
-					<label>Street address<input type="text" name="address" autocomplete="street-address"></label>
+					<label>Street address<?php echo $S['f_address_req'] ? '' : ' <em>(optional)</em>'; ?><input type="text" name="address" autocomplete="street-address"<?php echo $S['f_address_req'] ? ' required' : ''; ?>></label>
 					<label>City / Island<input type="text" name="city" value="Nassau" autocomplete="address-level2"></label>
+					<?php endif; ?>
 				</div>
 			</section>
 
@@ -80,7 +84,7 @@ class DJP_Shortcodes {
 					<label>Last name<input type="text" name="last" required autocomplete="family-name"></label>
 					<label>Email<input type="email" name="email" required autocomplete="email"></label>
 					<label>Phone<input type="tel" name="phone" required autocomplete="tel" placeholder="(242) 000-0000"></label>
-					<label class="w2">Anything we should know? (optional)<textarea name="notes" rows="3" maxlength="1000" placeholder="Must-play songs, first dance, timeline, MC announcements…"></textarea></label>
+					<?php if ($S['f_notes']) : ?><label class="w2">Anything we should know? (optional)<textarea name="notes" rows="3" maxlength="1000" placeholder="Must-play songs, first dance, timeline, MC announcements…"></textarea></label><?php endif; ?>
 					<label class="djp-hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
 					<label class="djp-check w2 djp-nc-wrap"><input type="checkbox" name="newclient"><span>This is my first time booking Dj Payne Live — apply the <strong class="djp-nc-pct"></strong> new-client discount.</span></label>
 					<label class="djp-check w2"><input type="checkbox" name="agree" required><span>I agree to the booking terms: <em class="djp-terms"></em></span></label>
@@ -132,13 +136,27 @@ class DJP_Shortcodes {
 	}
 
 	public static function services($atts = []) {
-		$a = shortcode_atts(['kind' => 'service', 'limit' => 0], $atts);
+		$a = shortcode_atts(['kind' => 'service', 'limit' => 0, 'group' => 1], $atts);
 		$items = [];
 		foreach (array_map('trim', explode(',', $a['kind'])) as $k) $items = array_merge($items, DJP_Catalog::items($k));
 		if ($a['limit']) $items = array_slice($items, 0, (int) $a['limit']);
 		if (!$items) return '';
 		wp_enqueue_style('djp-booking');
 		ob_start();
+		// group by category (main category, then subcategory) when categories are used
+		$groups = [];
+		if ($a['group'] && !$a['limit']) {
+			usort($items, function ($x, $y) { return ($x['cat_rank'] ?? 9999) <=> ($y['cat_rank'] ?? 9999) ?: $x['order'] <=> $y['order']; });
+			foreach ($items as $it) { $k = $it['cat_id'] ?? 0; if (!isset($groups[$k])) $groups[$k] = ['main' => $it['parent'] ?: ($it['cat'] ?? ''), 'sub' => $it['parent'] ? $it['cat'] : '', 'items' => []]; $groups[$k]['items'][] = $it; }
+		} else {
+			$groups[0] = ['main' => '', 'sub' => '', 'items' => $items];
+		}
+		$lastMain = null;
+		foreach ($groups as $g) {
+			if ($g['main'] !== '' && $g['main'] !== $lastMain) echo '<h3 class="djp-grp-h">' . esc_html($g['main']) . '</h3>';
+			if ($g['sub'] !== '') echo '<h4 class="djp-grp-s">' . esc_html($g['sub']) . '</h4>';
+			$lastMain = $g['main'];
+		$items = $g['items'];
 		echo '<div class="djp-cards djp-cards-sv">';
 		foreach ($items as $it) {
 			echo '<a class="djp-card-sv" href="' . esc_url(self::book_url(['add' => $it['slug']])) . '">';
@@ -147,6 +165,7 @@ class DJP_Shortcodes {
 			echo '<p>' . esc_html($it['short']) . '</p><span class="sv-cta">Add to booking <i>→</i></span></div></a>';
 		}
 		echo '</div>';
+		}
 		return ob_get_clean();
 	}
 }
