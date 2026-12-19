@@ -31,3 +31,29 @@
     els.forEach(function (e) { io.observe(e); });
   } else els.forEach(function (e) { e.classList.add('in'); });
 })();
+
+/* Day / Night / Auto */
+(function () {
+  'use strict';
+  var html = document.documentElement, KEY = 'djl-theme';
+  var mq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  var order = ['day', 'night', 'auto'];
+  function get() { try { return localStorage.getItem(KEY) || 'auto'; } catch (e) { return 'auto'; } }
+  function apply(mode) {
+    var dark = mode === 'night' || (mode === 'auto' && !(mq && mq.matches));
+    html.setAttribute('data-theme', dark ? 'dark' : 'light');
+    html.setAttribute('data-theme-mode', mode);
+    document.querySelectorAll('.ms-btn').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.mode === mode ? 'true' : 'false'); });
+    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', dark ? '#0a0a0b' : '#f7f5f1');
+  }
+  function set(mode) { try { localStorage.setItem(KEY, mode); } catch (e) {} apply(mode); }
+  document.querySelectorAll('.ms-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      // On phones the switch shows one button that cycles Day → Night → Auto.
+      var compact = getComputedStyle(b.parentNode).getPropertyValue('--ms-compact').trim() === '1';
+      set(compact ? order[(order.indexOf(get()) + 1) % 3] : b.dataset.mode);
+    });
+  });
+  if (mq) { var on = function () { if (get() === 'auto') apply('auto'); }; mq.addEventListener ? mq.addEventListener('change', on) : mq.addListener(on); }
+  apply(get());
+})();

@@ -361,3 +361,91 @@ h1 em,h2 em{font-style:normal;font-weight:400;color:var(--red)}
 @media (max-width:600px){.hero-bg{top:34px}}
 /* "PAINLESS." — red text, no box */
 .hero h1 em{display:inline;background:none;color:var(--red);padding:0;transform:none;margin:0}
+
+/* ===================== Day / Night / Auto switch ===================== */
+html{color-scheme:dark}
+html[data-theme=light]{color-scheme:light}
+body{transition:background-color .35s ease,color .35s ease}
+.logo-on-light{display:none!important}
+.mode-switch{--ms-compact:0;display:flex;gap:2px;padding:3px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);flex:none}
+.ms-btn{all:unset;box-sizing:border-box;position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#d7d2ca;transition:background .2s,color .2s}
+.ms-btn svg{width:16px;height:16px;fill:currentColor}
+.ms-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ms-btn:hover{color:#fff;background:rgba(255,255,255,.1)}
+.ms-btn[aria-checked=true]{background:var(--red);color:#fff}
+.ms-btn:focus-visible{outline:2px solid var(--red2);outline-offset:2px}
+@media (max-width:600px){
+ .hd-r{gap:8px}
+ .mode-switch{--ms-compact:1;padding:0;border:0;background:none;gap:0}
+ .ms-btn{display:none;width:44px;height:44px;border:1px solid rgba(255,255,255,.2)}
+ .ms-btn[aria-checked=true]{background:transparent;color:#fff}
+ html[data-theme-mode=day] .ms-day,html[data-theme-mode=night] .ms-night,html[data-theme-mode=auto] .ms-auto{display:grid}
+}
+
+/* ===================== Day (light) look ===================== */
+html[data-theme=light]{--bg:#f7f5f1;--bg2:#efebe4;--card:#fff;--card2:#f3f0ea;--ink:#141416;--mut:#64605a;--line:rgba(20,20,22,.1);--red2:#d0141c}
+/* photo areas stay dark */
+html[data-theme=light] :is(.hero,.page-hero,.mixes,.site-footer){--bg:#0a0a0b;--bg2:#111113;--card:#151517;--card2:#1c1c1f;--ink:#f5f3ef;--mut:#a29f99;--line:rgba(255,255,255,.08);--red2:#ff5a5f;color:var(--ink)}
+html[data-theme=light] .site-footer{background:#0a0a0b}
+/* header: light once it leaves the dark banner (or on pages without one) */
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open){background:rgba(247,245,241,.92);border-color:var(--line);backdrop-filter:blur(16px) saturate(140%)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .logo-on-dark{display:none!important}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .logo-on-light{display:block!important}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .nav-list a{color:#4a4741}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) :is(.nav-list a:hover,.current-menu-item>a,.current_page_item>a){color:var(--ink)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .hd-phone{color:var(--ink);border-color:rgba(20,20,22,.18)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .burger{border-color:rgba(20,20,22,.2)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .burger span{background:var(--ink)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .mode-switch{border-color:rgba(20,20,22,.14);background:rgba(20,20,22,.04)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .ms-btn{color:#55524d}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .ms-btn:hover{color:var(--ink);background:rgba(20,20,22,.06)}
+html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .ms-btn[aria-checked=true]{background:var(--red);color:#fff}
+@media (max-width:960px){
+ html[data-theme=light] .nav{background:rgba(247,245,241,.98)}
+ html[data-theme=light] .nav-list a{color:var(--ink)!important}
+}
+@media (max-width:600px){
+ html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .ms-btn{border-color:rgba(20,20,22,.2)}
+ html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.site-header.open) .ms-btn[aria-checked=true]{background:transparent;color:var(--ink)}
+}
+/* text & controls */
+html[data-theme=light] .lead,html[data-theme=light] .about-grid p{color:#4d4a45}
+html[data-theme=light] :is(.hero,.page-hero,.mixes) .lead{color:#ddd8cf}
+html[data-theme=light] .stats b,html[data-theme=light] .ticker span{color:var(--ink)}
+html[data-theme=light] .ticker span:nth-child(4n+1){color:var(--red2)}
+html[data-theme=light] .btn-line{border-color:rgba(20,20,22,.25)}
+html[data-theme=light] .btn-line:hover{border-color:var(--ink);background:rgba(20,20,22,.04)}
+html[data-theme=light] :is(.hero,.page-hero,.mixes,.site-footer) .btn-line{border-color:rgba(255,255,255,.22)}
+html[data-theme=light] :is(.hero,.page-hero,.mixes,.site-footer) .btn-line:hover{border-color:#fff;background:rgba(255,255,255,.05)}
+html[data-theme=light] .f2 label,html[data-theme=light] .woocommerce form .form-row label{color:var(--ink)}
+html[data-theme=light] .f2 :is(input,textarea){border-color:rgba(20,20,22,.14);background:#fff}
+html[data-theme=light] .follow .socials a{border-color:rgba(20,20,22,.18)}
+html[data-theme=light] .follow .socials svg{fill:var(--ink)}
+html[data-theme=light] .follow .socials a:hover svg{fill:#fff}
+html[data-theme=light] .map iframe{filter:grayscale(1)}
+html[data-theme=light] .note.ok{color:#1f6b40}
+html[data-theme=light] .note.err{color:#9b1218}
+html[data-theme=light] .woocommerce form .form-row :is(input.input-text,textarea,select){background:#fff!important;border-color:rgba(20,20,22,.16)!important}
+/* soft shadows on light cards */
+html[data-theme=light] :is(.steps li,.values>div,.cb,.faq details,.cform,.djp-card-pk,.djp-card-sv,.djp-opt-pk,.djp-opt){box-shadow:0 1px 2px rgba(20,20,22,.04),0 12px 30px rgba(20,20,22,.06)}
+/* booking form, package & service cards */
+html[data-theme=light] :is(.djp-book,.djp-cards){--dj-bg:#f7f5f1;--dj-card:#fff;--dj-card2:#f3f0ea;--dj-line:rgba(20,20,22,.1);--dj-ink:#141416;--dj-mut:#64605a;--dj-gold2:#d0141c}
+html[data-theme=light] .djp-steps li{background:#fff}
+html[data-theme=light] .djp-opt-pk .o-f span,html[data-theme=light] .pk-body li{color:#3d3a36}
+html[data-theme=light] .o-sel i,html[data-theme=light] .o-chk{border-color:rgba(20,20,22,.25)}
+html[data-theme=light] .djp-fields label,html[data-theme=light] .djp-check{color:var(--dj-ink)!important}
+html[data-theme=light] .djp-fields :is(input,select,textarea){border-color:rgba(20,20,22,.16);color-scheme:light}
+html[data-theme=light] .djp-fields select option{background:#fff;color:#141416}
+html[data-theme=light] .djp-err{color:#9b1218}
+html[data-theme=light] .djp-btn.ghost:hover{border-color:rgba(20,20,22,.3)}
+html[data-theme=light] .djp-sum-in{background:#fff;box-shadow:0 1px 2px rgba(20,20,22,.04),0 24px 60px rgba(20,20,22,.08)}
+html[data-theme=light] .djp-sum-tot>div{color:#3d3a36}
+html[data-theme=light] .djp-sum-tot .tot{color:var(--dj-ink)}
+html[data-theme=light] .djp-sum-tot .disc{color:#1f7a45}
+html[data-theme=light] .djp-mbar{background:rgba(247,245,241,.96);border-top-color:var(--dj-line)}
+html[data-theme=light] .djp-card-pk.is-featured{background:linear-gradient(180deg,#fff2f2,#fff 45%)}
+.hero{background:var(--bg)}
+@media (max-width:960px){
+ .nav{background:#0a0a0b}
+ html[data-theme=light] .nav{background:#f7f5f1}
+}

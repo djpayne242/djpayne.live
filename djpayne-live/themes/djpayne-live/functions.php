@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.1.2');
+define('DJL_VER', '1.2.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -155,5 +155,18 @@ function djl_socials() {
 	];
 	echo '<div class="socials">';
 	foreach ($icons as $k => $svg) { $u = djl($k); if ($u) echo '<a href="' . esc_url($u) . '" target="_blank" rel="noopener" aria-label="' . esc_attr(ucfirst($k)) . '">' . $svg . '</a>'; }
+	echo '</div>';
+}
+
+
+/* Day / Night / Auto switch (header, top right). Choice is saved in the browser; Auto follows the device setting. */
+function djl_mode_switch() {
+	$sun = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 1.8v2.6M12 19.6v2.6M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M1.8 12h2.6M19.6 12h2.6M4.8 19.2l1.8-1.8M17.4 6.6l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+	$moon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 019.4 3.5a8.6 8.6 0 1011.1 11.1z"/></svg>';
+	$auto = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.4a8.6 8.6 0 010 17.2z"/></svg>';
+	echo '<div class="mode-switch" role="radiogroup" aria-label="Colour mode">';
+	foreach (['day' => ['Day', $sun], 'night' => ['Night', $moon], 'auto' => ['Auto', $auto]] as $k => $v) {
+		echo '<button type="button" role="radio" class="ms-btn ms-' . $k . '" data-mode="' . $k . '" aria-checked="false" title="' . esc_attr($v[0]) . '">' . $v[1] . '<span>' . esc_html($v[0]) . '</span></button>';
+	}
 	echo '</div>';
 }

@@ -3,7 +3,7 @@
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
  * Description: The complete new djpayne.live in one plugin — modern site design, online booking for packages and services, instant invoices and credit-card payment through WooCommerce. Starts in Preview mode: only admins (or people with your private preview link) see the new design until you click "Go live".
- * Version:     1.0.1
+ * Version:     1.1.0
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,7 +20,7 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.0.1');
+define('DJP_VERSION', '1.1.0');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
