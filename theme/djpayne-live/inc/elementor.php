@@ -43,7 +43,15 @@ function djl_el_page($id = null) {
 	$P = \Elementor\Plugin::$instance;
 	if (isset($P->preview) && $P->preview->is_preview_mode($id)) return true;
 	$doc = $P->documents->get($id);
-	return $doc && $doc->is_built_with_elementor();
+	// An Elementor page with nothing in it (e.g. opened once and saved empty) never hides the theme layout.
+	return $doc && $doc->is_built_with_elementor() && djl_el_has_content($id);
+}
+
+/** Does the page's Elementor layout contain at least one widget? */
+function djl_el_has_content($id) {
+	$data = get_post_meta($id, '_elementor_data', true);
+	if (is_array($data)) $data = wp_json_encode($data);
+	return is_string($data) && strpos($data, '"widgetType"') !== false;
 }
 
 /** Use at the top of a page template: shows the Elementor layout and returns true when the page is built with Elementor. */
@@ -152,9 +160,10 @@ function djl_el_page_ids() {
 	return $ids;
 }
 
-function djl_el_build() {
+function djl_el_build($only = null, $footer = true) {
 	$done = [];
 	foreach (djl_el_page_ids() as $slug => $id) {
+		if ($only && !in_array($slug, (array) $only, true)) continue;
 		if (!get_post_meta($id, '_djl_el_backup', true)) {
 			update_post_meta($id, '_djl_el_backup', [
 				'mode' => get_post_meta($id, '_elementor_edit_mode', true), 'data' => get_post_meta($id, '_elementor_data', true),
@@ -171,8 +180,9 @@ function djl_el_build() {
 		$done[] = get_the_title($id);
 	}
 	// footer template
-	$fid = (int) get_option('djl_el_footer_tpl_id');
-	if (!$fid || get_post_status($fid) !== 'publish') {
+	$fid = 0;
+	if ($footer) $fid = (int) get_option('djl_el_footer_tpl_id');
+	if ($footer && (!$fid || get_post_status($fid) !== 'publish')) {
 		$fid = wp_insert_post(['post_type' => 'elementor_library', 'post_status' => 'publish', 'post_title' => 'DJ Payne Footer']);
 		if ($fid && !is_wp_error($fid)) {
 			$containers = \Elementor\Plugin::$instance->experiments->is_feature_active('container');
@@ -184,7 +194,7 @@ function djl_el_build() {
 			update_option('djl_el_footer_tpl_id', $fid);
 		}
 	}
-	if ($fid && !is_wp_error($fid)) set_theme_mod('djl_footer_tpl', (string) $fid);
+	if ($footer && $fid && !is_wp_error($fid)) set_theme_mod('djl_footer_tpl', (string) $fid);
 	if (djl_el_active()) \Elementor\Plugin::$instance->files_manager->clear_cache();
 	do_action('litespeed_purge_all');
 	update_option('djl_el_built', time());
@@ -248,3 +258,16 @@ function djl_el_admin_page() {
 	if ($built) echo '<button class="button button-hero" name="do" value="undo" onclick="return confirm(\'Go back to the theme layouts? The Elementor versions of these pages will be removed.\')">Undo — back to theme layouts</button>';
 	echo '</form></div>';
 }
+
+/* 1.8.1 — one time: a home page that Elementor left empty is rebuilt with the DJ Payne Live widgets (backup kept; Undo on Appearance → Elementor pages). */
+add_action('wp_loaded', function () {
+	if (get_option('djl_el_home_fix_v1') || !djl_el_active()) return;
+	$ids = djl_el_page_ids();
+	if (empty($ids['home'])) return;
+	update_option('djl_el_home_fix_v1', time());
+	$id = $ids['home'];
+	if (get_post_meta($id, '_elementor_edit_mode', true) === 'builder' && !djl_el_has_content($id)) {
+		djl_el_build(['home'], false);
+		update_option('djl_el_home_fix_done', $id);
+	}
+}, 20);
