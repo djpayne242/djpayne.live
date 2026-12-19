@@ -3,7 +3,7 @@
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
  * Description: The complete new djpayne.live in one plugin — modern site design, online booking for packages and services, instant invoices and credit-card payment through WooCommerce. Starts in Preview mode: only admins (or people with your private preview link) see the new design until you click "Go live".
- * Version:     1.0.0
+ * Version:     1.0.1
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,7 +20,7 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.0.0');
+define('DJP_VERSION', '1.0.1');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
@@ -223,3 +223,19 @@ register_deactivation_hook(__FILE__, function () {
 	do_action('litespeed_purge_all');
 	flush_rewrite_rules();
 });
+
+/** One-time correction of the old phone number and address in saved settings. */
+add_action('init', function () {
+	if (get_option('djp_contact_fix_v1')) return;
+	$s = get_option('djp_settings');
+	if (is_array($s)) {
+		if (isset($s['business_phone'])) $s['business_phone'] = str_replace('810-4246', '820-4246', $s['business_phone']);
+		if (isset($s['business_addr'])) $s['business_addr'] = trim(str_replace(['#22 Jean Street, ', '#22 Jean Street'], '', $s['business_addr']));
+		update_option('djp_settings', $s);
+	}
+	foreach (['djl_phone' => ['810-4246', '820-4246'], 'djl_address' => ['#22 Jean Street, ', '']] as $mod => $r) {
+		$v = get_theme_mod($mod);
+		if (is_string($v) && $v !== '') set_theme_mod($mod, trim(str_replace($r[0], $r[1], $v)));
+	}
+	update_option('djp_contact_fix_v1', 1);
+}, 5);

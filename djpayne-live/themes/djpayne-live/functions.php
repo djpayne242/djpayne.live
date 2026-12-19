@@ -1,13 +1,13 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.1.1');
+define('DJL_VER', '1.1.2');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
 	return [
-		'phone' => '(242) 810-4246',
+		'phone' => '(242) 820-4246',
 		'email' => 'info@djpayne.live',
-		'address' => '#22 Jean Street, Prince Charles Drive, Nassau, The Bahamas',
+		'address' => 'Prince Charles Drive, Nassau, The Bahamas',
 		'hours' => "Mon – Sat: 8:00 am – 8:00 pm\nSunday: Closed",
 		'promo' => '25% off for new clients',
 		'hero_kicker' => 'Nassau · The Bahamas',

@@ -9,8 +9,8 @@ class DJP_Settings {
 		return [
 			'business_name'   => 'Dj Payne Live',
 			'business_email'  => 'info@djpayne.live',
-			'business_phone'  => '(242) 810-4246',
-			'business_addr'   => "#22 Jean Street, Prince Charles Drive\nNassau, The Bahamas",
+			'business_phone'  => '(242) 820-4246',
+			'business_addr'   => "Prince Charles Drive\nNassau, The Bahamas",
 			'notify_email'    => get_option('admin_email'),
 			'deposit_on'      => 1,
 			'deposit_pct'     => 50,
