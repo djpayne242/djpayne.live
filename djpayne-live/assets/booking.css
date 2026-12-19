@@ -159,3 +159,15 @@
 .djp-opt{flex-wrap:wrap}
 .djp-opt .o-qty{width:100%;justify-content:flex-end;padding:0 14px 12px;margin-top:-4px}
 .o-pr small{white-space:normal;max-width:120px}
+
+/* hour picker (packages + hourly services/add-ons) */
+.o-hrs{display:flex;align-items:center;gap:8px;margin:12px 0 2px;flex-wrap:wrap}
+.o-hrs .o-hl{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--dj-mute,#999);margin-right:2px}
+.o-hrs .o-hb{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--dj-line);background:var(--dj-card2);color:var(--dj-ink);font-size:18px;line-height:1;cursor:pointer;user-select:none;transition:border-color .15s,background .15s}
+.o-hrs .o-hb:hover,.o-hrs .o-hb:focus-visible{border-color:#e31b23;outline:none}
+.o-hrs .o-hb[aria-disabled=true]{opacity:.35;pointer-events:none}
+.o-hrs b{min-width:22px;text-align:center;font-size:18px}
+.o-hrs .o-hn{font-size:12px;color:var(--dj-mute,#999);margin-left:4px}
+.djp-opt .o-hwrap{display:block;width:100%;padding:0 14px 12px;margin-top:-6px}
+.djp-opt .o-hwrap[hidden]{display:none}
+.djp-opt .o-hwrap .o-hrs{justify-content:flex-end;margin:0}

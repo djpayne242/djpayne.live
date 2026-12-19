@@ -3,7 +3,7 @@
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
  * Description: DJ Payne Live bookings — packages and services, online booking, instant invoices, credit-card payment through WooCommerce, the /dj-admin/ page and FAQ. Pair it with the "DJ Payne Live" theme; Preview mode lets admins see the new theme before visitors do.
- * Version:     1.3.0
+ * Version:     1.4.0
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,7 +20,7 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.3.0');
+define('DJP_VERSION', '1.4.0');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
@@ -269,3 +269,15 @@ add_action('init', function () {
 	}
 	update_option('djp_contact_fix_v1', 1);
 }, 5);
+
+/* ---------- updates: install new GitHub releases automatically ---------- */
+// Turn on WordPress auto-updates for this plugin once (it can still be switched off on the Plugins screen).
+add_action('admin_init', function () {
+	if (get_option('djp_autoupdate_v1')) return;
+	$list = (array) get_site_option('auto_update_plugins', []);
+	$me = plugin_basename(__FILE__);
+	if (!in_array($me, $list, true)) { $list[] = $me; update_site_option('auto_update_plugins', $list); }
+	update_option('djp_autoupdate_v1', 1);
+});
+// "Check again" on Dashboard → Updates asks GitHub right away instead of using the 6-hour cache.
+add_action('load-update-core.php', function () { if (!empty($_GET['force-check'])) delete_site_transient('djp_gh_release'); });

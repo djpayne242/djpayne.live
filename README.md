@@ -17,10 +17,12 @@ Both carry the same version number and are published together in every [release]
 4. The site starts in **Preview mode**: you (logged-in admin) and anyone with your private preview link see the new design; visitors still see the current site.
 5. **DJ Bookings → Website design** → copy the preview link, or click **Go live** when you're happy. Switch back to your old theme any time.
 
+> **Booking hours (1.4.0):** customers pick hours on each package (starting at the hours included) and on each hourly service (starting at its minimum) with − / + buttons; prices update live and the invoice matches.
+
 > **Upgrading from 1.2.0 or older** (the all-in-one version that carried the design inside the plugin): after the plugin updates, your site safely goes back to its previous theme and shows a notice — upload the theme ZIP, then click **Go live** again.
 
 ## Updates — one click
-The plugin and the theme each check this repository. When a new release is published, WordPress shows **"Update available"** under **Plugins** and under **Appearance → Themes** (or **Dashboard → Updates**) — click **update now**.
+From 1.3.0 on, the plugin and the theme check this repository and **install new releases automatically** (WordPress auto-updates are switched on for both; switch them off on the Plugins / Themes screens if you prefer). To update straight away: **Dashboard → Updates → Check again → update**. WordPress checks about twice a day.
 
 ## Front-end admin — djpayne.live/dj-admin/
 Log in as an admin, then open **/dj-admin/** (or click **🎛 DJ Admin** in the top bar). Works on phone and computer.

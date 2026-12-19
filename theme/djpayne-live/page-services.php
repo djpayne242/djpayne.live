@@ -8,7 +8,7 @@ djl_page_hero('Packages &amp; <em>services</em>', 'Transparent pricing', 'hero/h
 </section>
 <section class="sec sec-alt">
 	<div class="wrap">
-		<div class="sec-hd reveal"><div><span class="eyebrow">À la carte</span><h2>DJ, host &amp; <em>booths.</em></h2></div><p>Hourly services are priced by the length of your event, with a minimum booking.</p></div>
+		<div class="sec-hd reveal"><div><span class="eyebrow">À la carte</span><h2>DJ, host &amp; <em>booths.</em></h2></div><p>Hourly services are booked by the hour — choose the hours you need when you book (minimums apply).</p></div>
 		<div class="reveal"><?php echo djl_sc('[djp_services kind="service"]'); ?></div>
 	</div>
 </section>

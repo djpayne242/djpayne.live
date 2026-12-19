@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.3.0');
+define('DJL_VER', '1.4.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -221,3 +221,13 @@ add_filter('upgrader_source_selection', function ($source, $remote, $upgrader, $
 	return ($wp_filesystem && $wp_filesystem->move($source, $want, true)) ? $want : $source;
 }, 10, 4);
 add_action('upgrader_process_complete', function () { delete_site_transient('djl_gh_release'); }, 10, 0);
+
+// Turn on WordPress auto-updates for this theme once (it can still be switched off under Appearance → Themes).
+add_action('admin_init', function () {
+	if (get_option('djl_autoupdate_v1')) return;
+	$list = (array) get_site_option('auto_update_themes', []);
+	$me = basename(get_template_directory());
+	if (!in_array($me, $list, true)) { $list[] = $me; update_site_option('auto_update_themes', $list); }
+	update_option('djl_autoupdate_v1', 1);
+});
+add_action('load-update-core.php', function () { if (!empty($_GET['force-check'])) delete_site_transient('djl_gh_release'); });

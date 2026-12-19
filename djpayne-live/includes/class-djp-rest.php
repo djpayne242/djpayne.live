@@ -47,7 +47,10 @@ class DJP_REST {
 		$out = [];
 		foreach ((array) $raw as $it) {
 			$id = (int) ($it['id'] ?? 0);
-			if ($id > 0) $out[] = ['id' => $id, 'qty' => max(1, (int) ($it['qty'] ?? 1))];
+			if ($id <= 0) continue;
+			$row = ['id' => $id, 'qty' => max(1, (int) ($it['qty'] ?? 1))];
+			if (isset($it['hours']) && is_numeric($it['hours'])) $row['hours'] = max(1, min(DJP_Pricing::MAX_HOURS, (int) round((float) $it['hours'])));
+			$out[] = $row;
 		}
 		return array_slice($out, 0, 40);
 	}

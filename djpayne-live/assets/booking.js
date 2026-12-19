@@ -5,7 +5,7 @@
   if (!root || !window.DJP_BOOK) return;
   var D = window.DJP_BOOK, S = D.settings, items = D.items || [];
   var form = root.querySelector('.djp-main');
-  var state = { step: 1, pkg: null, picks: {} }; // picks: id -> qty
+  var state = { step: 1, pkg: null, picks: {}, hrs: {}, tset: false }; // picks: id -> qty; hrs: id -> hours the customer picked
   var byId = {}; items.forEach(function (i) { byId[i.id] = i; });
 
   /* ---------- helpers ---------- */
@@ -21,6 +21,30 @@
     var s = +a[1] * 60 + +a[2], e = +b[1] * 60 + +b[2]; if (e <= s) e += 1440;
     return Math.ceil(((e - s) / 60) * 2) / 2;
   }
+  /* ---------- hours per package / hourly item ---------- */
+  var MAXH = 24;
+  function minH(i) { return i.kind === 'package' ? Math.max(1, +i.included_hours || 0) : Math.max(1, +i.min_hours || 0); }
+  function hasHours(i) { return i.kind === 'package' || i.unit === 'hour'; }
+  /** Hours for this item: what the customer picked, else the event length (never below the item's minimum). */
+  function itemH(i) {
+    if (state.hrs[i.id]) return Math.max(minH(i), Math.min(MAXH, state.hrs[i.id]));
+    return Math.max(minH(i), Math.min(MAXH, state.tset ? Math.ceil(hours()) : 0)); // starts at the first hour until the customer sets event times
+  }
+  function stepH(i, d) { state.hrs[i.id] = Math.max(minH(i), Math.min(MAXH, itemH(i) + d)); sync(); }
+  function hrsCtl(i) {
+    return '<span class="o-hrs" data-hid="' + i.id + '"><span class="o-hl">Hours</span>' +
+      '<span role="button" tabindex="0" class="o-hb" data-h="-1" aria-label="One hour less">−</span><b aria-live="polite">' + minH(i) + '</b>' +
+      '<span role="button" tabindex="0" class="o-hb" data-h="1" aria-label="One hour more">+</span><small class="o-hn"></small></span>';
+  }
+  function bindHrs(box, i) {
+    box.querySelectorAll('[data-h]').forEach(function (b) {
+      function go(e) { e.preventDefault(); e.stopPropagation(); if (i.kind === 'package' && state.pkg !== i.id) state.pkg = i.id; else if (i.kind !== 'package' && !state.picks[i.id]) state.picks[i.id] = 1; stepH(i, +b.dataset.h); }
+      b.addEventListener('click', go);
+      b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    });
+  }
+  form.addEventListener('input', function (e) { if (e.target && (e.target.name === 'start' || e.target.name === 'end')) state.tset = true; }, true);
+  form.addEventListener('change', function (e) { if (e.target && (e.target.name === 'start' || e.target.name === 'end')) state.tset = true; }, true);
   function unitLabel(i) { return i.unit === 'hour' ? short(i.price) + ' / hr' : short(i.price) + (i.price_note ? ' ' + i.price_note : ''); }
 
   /* ---------- quote (mirror of PHP) ---------- */
@@ -28,13 +52,13 @@
     var H = hours(), lines = [];
     if (state.pkg && byId[state.pkg]) {
       var p = byId[state.pkg];
-      lines.push({ label: p.title, desc: num(p.included_hours) + ' hrs included', total: +p.price });
-      var extra = Math.max(0, H - p.included_hours);
+      lines.push({ label: p.title + ' · ' + num(itemH(p)) + ' hrs', desc: num(p.included_hours) + ' hrs included', total: +p.price });
+      var extra = Math.max(0, itemH(p) - p.included_hours);
       if (extra > 0 && p.extra_hour > 0) lines.push({ label: 'Additional hours', desc: num(extra) + ' × ' + short(p.extra_hour), total: extra * p.extra_hour });
     }
     Object.keys(state.picks).forEach(function (id) {
       var i = byId[id]; if (!i) return; var q = state.picks[id];
-      if (i.unit === 'hour') { var h = Math.max(H, i.min_hours, 1); lines.push({ label: i.title, desc: num(h) + ' hrs × ' + short(i.price) + (h > H && H > 0 ? ' (min ' + num(i.min_hours) + ')' : ''), total: h * i.price }); }
+      if (i.unit === 'hour') { var h = itemH(i); lines.push({ label: i.title, desc: num(h) + ' hrs × ' + short(i.price), total: h * i.price }); }
       else lines.push({ label: i.title + (q > 1 ? ' × ' + q : ''), desc: i.price_note || '', total: q * i.price });
     });
     var sub = lines.reduce(function (a, l) { return a + Math.round(l.total * 100) / 100; }, 0);
@@ -57,16 +81,18 @@
           '<span class="o-t">' + esc(i.title) + '</span><span class="o-p">' + short(i.price) + '<small> · ' + num(i.included_hours) + ' hrs</small></span>' +
           '<span class="o-d">' + esc(i.short) + '</span>' +
           (i.features.length ? '<span class="o-f">' + i.features.slice(0, 5).map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + '</span>' : '') +
-          '<span class="o-sel"><i></i><b class="o-on">Selected</b><b class="o-off">Select package</b></span></span>';
+          hrsCtl(i) + '<span class="o-sel"><i></i><b class="o-on">Selected</b><b class="o-off">Select package</b></span></span>';
         c.addEventListener('click', function () { state.pkg = state.pkg === i.id ? null : i.id; sync(); });
+        bindHrs(c, i);
         pk.appendChild(c);
       } else {
         var r = el('div', 'djp-opt'); r.dataset.id = i.id;
         r.innerHTML = '<button type="button" class="o-tog" aria-pressed="false">' + (i.image ? '<span class="o-thumb" style="background-image:url(' + esc(i.image) + ')"></span>' : '') +
           '<span class="o-txt"><span class="o-t">' + esc(i.title) + '</span><span class="o-d">' + esc(i.short) + '</span></span>' +
           '<span class="o-pr">' + (i.unit === 'hour' ? short(i.price) + ' / hr' : short(i.price)) + (i.unit === 'hour' && i.min_hours ? '<small>min ' + num(i.min_hours) + ' hrs</small>' : (i.unit !== 'hour' && i.price_note ? '<small>' + esc(i.price_note) + '</small>' : '')) + '</span><span class="o-chk" aria-hidden="true"></span></button>' +
-          (i.unit === 'event' && i.max_qty > 1 ? '<span class="o-qty" hidden><button type="button" data-q="-1" aria-label="Less">−</button><b>1</b><button type="button" data-q="1" aria-label="More">+</button></span>' : '');
+          (i.unit === 'hour' ? '<span class="o-hwrap" hidden>' + hrsCtl(i) + '</span>' : '') + (i.unit === 'event' && i.max_qty > 1 ? '<span class="o-qty" hidden><button type="button" data-q="-1" aria-label="Less">−</button><b>1</b><button type="button" data-q="1" aria-label="More">+</button></span>' : '');
         r.querySelector('.o-tog').addEventListener('click', function () { if (state.picks[i.id]) delete state.picks[i.id]; else state.picks[i.id] = 1; sync(); });
+        if (i.unit === 'hour') bindHrs(r, i);
         r.querySelectorAll('[data-q]').forEach(function (b) {
           b.addEventListener('click', function () { var q = (state.picks[i.id] || 1) + +b.dataset.q; state.picks[i.id] = Math.max(1, Math.min(i.max_qty, q)); sync(); });
         });
@@ -97,6 +123,17 @@
     root.querySelectorAll('.djp-opt').forEach(function (r) {
       var id = r.dataset.id, on = !!state.picks[id]; r.classList.toggle('on', on); r.querySelector('.o-tog').setAttribute('aria-pressed', on);
       var q = r.querySelector('.o-qty'); if (q) { q.hidden = !on; q.querySelector('b').textContent = state.picks[id] || 1; }
+      var hw = r.querySelector('.o-hwrap'); if (hw) hw.hidden = !on;
+    });
+    root.querySelectorAll('.o-hrs').forEach(function (box) {
+      var i = byId[box.dataset.hid], h = itemH(i);
+      box.querySelector('b').textContent = h;
+      box.querySelector('[data-h="-1"]').setAttribute('aria-disabled', h <= minH(i));
+      box.querySelector('[data-h="1"]').setAttribute('aria-disabled', h >= MAXH);
+      var n = '';
+      if (i.kind === 'package') { var x = h - i.included_hours; n = x > 0 && i.extra_hour > 0 ? '+' + num(x) + ' extra × ' + short(i.extra_hour) : num(i.included_hours) + ' included'; }
+      else n = short(h * i.price);
+      box.querySelector('.o-hn').textContent = n;
     });
     var Q = quote(), ul = root.querySelector('.djp-sum-lines');
     ul.innerHTML = Q.lines.length ? Q.lines.map(function (l) { return '<li><span><b>' + esc(l.label) + '</b>' + (l.desc ? '<small>' + esc(l.desc) + '</small>' : '') + '</span><em>' + money(l.total) + '</em></li>'; }).join('')
@@ -114,10 +151,11 @@
     var ev = [];
     if (val('type')) ev.push(esc(val('type')));
     if (val('date')) { var d = new Date(val('date') + 'T12:00:00'); ev.push(d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })); }
-    if (Q.H) ev.push(num(Q.H) + ' hrs');
+    var evH = state.tset ? Q.H : (state.pkg && byId[state.pkg] ? itemH(byId[state.pkg]) : 0);
+    if (evH) ev.push(num(evH) + ' hrs');
     root.querySelector('.djp-sum-ev').innerHTML = ev.length ? ev.join(' · ') : '<span>Event details in step 2</span>';
     var hb = root.querySelector('.djp-hours');
-    if (hb) hb.innerHTML = Q.H ? 'Event length: <b>' + num(Q.H) + ' hours</b>' + (state.pkg && byId[state.pkg] && Q.H > byId[state.pkg].included_hours ? ' — includes ' + num(Q.H - byId[state.pkg].included_hours) + ' extra hrs on your package' : '') : '';
+    if (hb) { var pp = state.pkg && byId[state.pkg], ph = pp ? itemH(pp) : 0; hb.innerHTML = Q.H ? 'Event length: <b>' + num(Q.H) + ' hours</b>' + (pp && ph !== Math.ceil(Q.H) ? ' — your package is set to ' + num(ph) + ' hrs (change it on step 1)' : '') : ''; }
   }
 
   /* ---------- steps ---------- */
@@ -163,8 +201,8 @@
   function submit() {
     var btns = root.querySelectorAll('[data-act=next]');
     btns.forEach(function (b) { b.disabled = true; b.textContent = 'Creating your invoice…'; });
-    var picks = []; if (state.pkg) picks.push({ id: state.pkg, qty: 1 });
-    Object.keys(state.picks).forEach(function (id) { picks.push({ id: +id, qty: state.picks[id] }); });
+    var picks = []; if (state.pkg) picks.push({ id: state.pkg, qty: 1, hours: itemH(byId[state.pkg]) });
+    Object.keys(state.picks).forEach(function (id) { var it = byId[id], p = { id: +id, qty: state.picks[id] }; if (it && it.unit === 'hour') p.hours = itemH(it); picks.push(p); });
     var body = {
       items: picks, newclient: val('newclient'), website: val('website'),
       client: { first: val('first'), last: val('last'), email: val('email'), phone: val('phone') },

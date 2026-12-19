@@ -54,7 +54,7 @@ class DJP_Shortcodes {
 				<?php if (trim((string) $S['form_intro']) !== '') : ?><div class="djp-intro"><?php echo nl2br(esc_html($S['form_intro'])); ?></div><?php endif; ?>
 				<header class="djp-ph"><h2>Start with a package</h2><p>Pick a curated package — or skip it and build your own below.</p></header>
 				<div class="djp-pk" data-list="package"></div>
-				<header class="djp-ph"><h2>Services</h2><p>Hourly services are priced by the length of your event.</p></header>
+				<header class="djp-ph"><h2>Services</h2><p>Pick a service, then choose how many hours you need.</p></header>
 				<div class="djp-sv" data-list="service"></div>
 				<header class="djp-ph"><h2>Add-ons &amp; effects</h2><p>Make the night unforgettable.</p></header>
 				<div class="djp-ad" data-list="addon"></div>
