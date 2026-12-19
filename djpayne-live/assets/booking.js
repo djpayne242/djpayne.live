@@ -1,0 +1,202 @@
+/* DJ Payne Live — booking wizard. Prices shown here mirror DJP_Pricing (PHP); the server recalculates on submit. */
+(function () {
+  'use strict';
+  var root = document.getElementById('djp-book');
+  if (!root || !window.DJP_BOOK) return;
+  var D = window.DJP_BOOK, S = D.settings, items = D.items || [];
+  var form = root.querySelector('.djp-main');
+  var state = { step: 1, pkg: null, picks: {} }; // picks: id -> qty
+  var byId = {}; items.forEach(function (i) { byId[i.id] = i; });
+
+  /* ---------- helpers ---------- */
+  function money(n) { n = Math.round(n * 100) / 100; var s = Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); return (n < 0 ? '-' : '') + S.currency + s; }
+  function short(n) { return money(n).replace(/\.00$/, ''); }
+  function num(n) { return (Math.round(n * 100) / 100).toString(); }
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function val(n) { var f = form.elements[n]; return f ? (f.type === 'checkbox' ? f.checked : f.value.trim()) : ''; }
+  function hours() {
+    var a = /^(\d{1,2}):(\d{2})$/.exec(val('start')), b = /^(\d{1,2}):(\d{2})$/.exec(val('end'));
+    if (!a || !b) return 0;
+    var s = +a[1] * 60 + +a[2], e = +b[1] * 60 + +b[2]; if (e <= s) e += 1440;
+    return Math.ceil(((e - s) / 60) * 2) / 2;
+  }
+  function unitLabel(i) { return i.unit === 'hour' ? short(i.price) + ' / hr' : short(i.price) + (i.price_note ? ' ' + i.price_note : ''); }
+
+  /* ---------- quote (mirror of PHP) ---------- */
+  function quote() {
+    var H = hours(), lines = [];
+    if (state.pkg && byId[state.pkg]) {
+      var p = byId[state.pkg];
+      lines.push({ label: p.title, desc: num(p.included_hours) + ' hrs included', total: +p.price });
+      var extra = Math.max(0, H - p.included_hours);
+      if (extra > 0 && p.extra_hour > 0) lines.push({ label: 'Additional hours', desc: num(extra) + ' × ' + short(p.extra_hour), total: extra * p.extra_hour });
+    }
+    Object.keys(state.picks).forEach(function (id) {
+      var i = byId[id]; if (!i) return; var q = state.picks[id];
+      if (i.unit === 'hour') { var h = Math.max(H, i.min_hours, 1); lines.push({ label: i.title, desc: num(h) + ' hrs × ' + short(i.price) + (h > H && H > 0 ? ' (min ' + num(i.min_hours) + ')' : ''), total: h * i.price }); }
+      else lines.push({ label: i.title + (q > 1 ? ' × ' + q : ''), desc: i.price_note || '', total: q * i.price });
+    });
+    var sub = lines.reduce(function (a, l) { return a + Math.round(l.total * 100) / 100; }, 0);
+    var disc = val('newclient') && S.newclient_pct > 0 ? Math.round(sub * S.newclient_pct) / 100 : 0;
+    var tax = S.tax_pct > 0 ? Math.round((sub - disc) * S.tax_pct) / 100 : 0;
+    var total = Math.round((sub - disc + tax) * 100) / 100;
+    var dep = S.deposit_pct > 0 && S.deposit_pct < 100 ? Math.round(total * S.deposit_pct) / 100 : total;
+    return { H: H, lines: lines, sub: sub, disc: disc, tax: tax, total: total, dep: dep };
+  }
+
+  /* ---------- render catalog ---------- */
+  function renderLists() {
+    var pk = root.querySelector('[data-list=package]'), sv = root.querySelector('[data-list=service]'), ad = root.querySelector('[data-list=addon]');
+    items.forEach(function (i) {
+      if (i.kind === 'package') {
+        var c = el('button', 'djp-opt-pk' + (i.featured ? ' feat' : ''));
+        c.type = 'button'; c.dataset.id = i.id; c.setAttribute('aria-pressed', 'false');
+        c.innerHTML = (i.image ? '<span class="o-img" style="background-image:url(' + esc(i.image) + ')"></span>' : '') +
+          '<span class="o-body">' + (i.badge ? '<span class="o-badge">' + esc(i.badge) + '</span>' : '') +
+          '<span class="o-t">' + esc(i.title) + '</span><span class="o-p">' + short(i.price) + '<small> · ' + num(i.included_hours) + ' hrs</small></span>' +
+          '<span class="o-d">' + esc(i.short) + '</span>' +
+          (i.features.length ? '<span class="o-f">' + i.features.slice(0, 5).map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') + '</span>' : '') +
+          '<span class="o-sel"><i></i><b class="o-on">Selected</b><b class="o-off">Select package</b></span></span>';
+        c.addEventListener('click', function () { state.pkg = state.pkg === i.id ? null : i.id; sync(); });
+        pk.appendChild(c);
+      } else {
+        var r = el('div', 'djp-opt'); r.dataset.id = i.id;
+        r.innerHTML = '<button type="button" class="o-tog" aria-pressed="false">' + (i.image ? '<span class="o-thumb" style="background-image:url(' + esc(i.image) + ')"></span>' : '') +
+          '<span class="o-txt"><span class="o-t">' + esc(i.title) + '</span><span class="o-d">' + esc(i.short) + '</span></span>' +
+          '<span class="o-pr">' + esc(unitLabel(i)) + (i.unit === 'hour' && i.min_hours ? '<small>min ' + num(i.min_hours) + ' hrs</small>' : '') + '</span><span class="o-chk" aria-hidden="true"></span></button>' +
+          (i.unit === 'event' && i.max_qty > 1 ? '<span class="o-qty" hidden><button type="button" data-q="-1" aria-label="Less">−</button><b>1</b><button type="button" data-q="1" aria-label="More">+</button></span>' : '');
+        r.querySelector('.o-tog').addEventListener('click', function () { if (state.picks[i.id]) delete state.picks[i.id]; else state.picks[i.id] = 1; sync(); });
+        r.querySelectorAll('[data-q]').forEach(function (b) {
+          b.addEventListener('click', function () { var q = (state.picks[i.id] || 1) + +b.dataset.q; state.picks[i.id] = Math.max(1, Math.min(i.max_qty, q)); sync(); });
+        });
+        (i.kind === 'addon' ? ad : sv).appendChild(r);
+      }
+    });
+    [pk, sv, ad].forEach(function (l) { if (!l.children.length) { l.previousElementSibling.hidden = true; l.hidden = true; } });
+  }
+
+  /* ---------- summary & state sync ---------- */
+  function sync() {
+    root.querySelectorAll('.djp-opt-pk').forEach(function (c) { var on = +c.dataset.id === state.pkg; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+    root.querySelectorAll('.djp-opt').forEach(function (r) {
+      var id = r.dataset.id, on = !!state.picks[id]; r.classList.toggle('on', on); r.querySelector('.o-tog').setAttribute('aria-pressed', on);
+      var q = r.querySelector('.o-qty'); if (q) { q.hidden = !on; q.querySelector('b').textContent = state.picks[id] || 1; }
+    });
+    var Q = quote(), ul = root.querySelector('.djp-sum-lines');
+    ul.innerHTML = Q.lines.length ? Q.lines.map(function (l) { return '<li><span><b>' + esc(l.label) + '</b>' + (l.desc ? '<small>' + esc(l.desc) + '</small>' : '') + '</span><em>' + money(l.total) + '</em></li>'; }).join('')
+      : '<li class="empty">Choose a package, service or add-on to see your price.</li>';
+    var t = '';
+    if (Q.lines.length) {
+      t += '<div><span>Subtotal</span><span>' + money(Q.sub) + '</span></div>';
+      if (Q.disc) t += '<div class="disc"><span>New client (' + num(S.newclient_pct) + '%)</span><span>-' + money(Q.disc) + '</span></div>';
+      if (Q.tax) t += '<div><span>' + esc(S.tax_label) + ' (' + num(S.tax_pct) + '%)</span><span>' + money(Q.tax) + '</span></div>';
+      t += '<div class="tot"><span>Total</span><span>' + money(Q.total) + '</span></div>';
+      if (Q.dep < Q.total) t += '<div class="dep"><span>Deposit to secure your date (' + num(S.deposit_pct) + '%)</span><span>' + money(Q.dep) + '</span></div>';
+    }
+    root.querySelector('.djp-sum-tot').innerHTML = t;
+    root.querySelector('.djp-mtot').textContent = Q.lines.length ? money(Q.total) : '—';
+    var ev = [];
+    if (val('type')) ev.push(esc(val('type')));
+    if (val('date')) { var d = new Date(val('date') + 'T12:00:00'); ev.push(d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })); }
+    if (Q.H) ev.push(num(Q.H) + ' hrs');
+    root.querySelector('.djp-sum-ev').innerHTML = ev.length ? ev.join(' · ') : '<span>Event details in step 2</span>';
+    var hb = root.querySelector('.djp-hours');
+    if (hb) hb.innerHTML = Q.H ? 'Event length: <b>' + num(Q.H) + ' hours</b>' + (state.pkg && byId[state.pkg] && Q.H > byId[state.pkg].included_hours ? ' — includes ' + num(Q.H - byId[state.pkg].included_hours) + ' extra hrs on your package' : '') : '';
+  }
+
+  /* ---------- steps ---------- */
+  function showErr(msg, field) {
+    var b = root.querySelector('.djp-err'); b.textContent = msg || ''; b.hidden = !msg;
+    form.querySelectorAll('.bad').forEach(function (x) { x.classList.remove('bad'); });
+    if (field && form.elements[field]) { form.elements[field].classList.add('bad'); try { form.elements[field].focus({ preventScroll: false }); } catch (e) {} }
+  }
+  function validate(step) {
+    if (step === 1 && !state.pkg && !Object.keys(state.picks).length) return ['Choose a package or at least one service to continue.'];
+    if (step === 2) {
+      if (!val('type')) return ['Choose your event type.', 'type'];
+      if (!val('date')) return ['Choose your event date.', 'date'];
+      if (val('date') < S.min_date) return ['Online bookings need a little notice — choose ' + new Date(S.min_date + 'T12:00:00').toLocaleDateString() + ' or later, or call us.', 'date'];
+      if ((S.full || []).indexOf(val('date')) > -1) return ['Sorry, that date is fully booked. Please pick another date.', 'date'];
+      if (!hours()) return ['Choose your start and end times.', 'start'];
+    }
+    if (step === 3) {
+      if (!val('first')) return ['Enter your first name.', 'first'];
+      if (!val('last')) return ['Enter your last name.', 'last'];
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) return ['Enter a valid email — your invoice is sent there.', 'email'];
+      if (val('phone').replace(/\D/g, '').length < 7) return ['Enter a phone number we can reach you on.', 'phone'];
+      if (!val('agree')) return ['Please agree to the booking terms.', 'agree'];
+    }
+    return null;
+  }
+  function go(n) {
+    state.step = n; root.dataset.step = n;
+    root.querySelectorAll('.djp-pane').forEach(function (p) { p.hidden = +p.dataset.pane !== n; });
+    root.querySelectorAll('.djp-steps li').forEach(function (li) { var s = +li.dataset.go; li.classList.toggle('on', s === n); li.classList.toggle('done', s < n); });
+    root.querySelector('[data-act=back]').hidden = n === 1;
+    root.querySelectorAll('[data-act=next]').forEach(function (b) { b.textContent = n === 3 ? 'Get my invoice' : 'Continue'; });
+    showErr('');
+    var top = root.getBoundingClientRect().top + window.scrollY - 110;
+    if (window.scrollY > top) window.scrollTo({ top: top, behavior: 'smooth' });
+  }
+  function next() {
+    var e = validate(state.step);
+    if (e) { showErr(e[0], e[1]); return; }
+    if (state.step < 3) go(state.step + 1); else submit();
+  }
+  function submit() {
+    var btns = root.querySelectorAll('[data-act=next]');
+    btns.forEach(function (b) { b.disabled = true; b.textContent = 'Creating your invoice…'; });
+    var picks = []; if (state.pkg) picks.push({ id: state.pkg, qty: 1 });
+    Object.keys(state.picks).forEach(function (id) { picks.push({ id: +id, qty: state.picks[id] }); });
+    var body = {
+      items: picks, newclient: val('newclient'), website: val('website'),
+      client: { first: val('first'), last: val('last'), email: val('email'), phone: val('phone') },
+      event: { type: val('type'), date: val('date'), start: val('start'), end: val('end'), guests: val('guests'), venue: val('venue'), address: val('address'), city: val('city'), notes: val('notes') }
+    };
+    fetch(D.rest + 'book', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': D.nonce }, credentials: 'same-origin', body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j.invoice) { root.classList.add('done'); window.location.href = res.j.invoice; return; }
+        var f = res.j && res.j.data && res.j.data.fields ? Object.keys(res.j.data.fields)[0] : null;
+        var stepOf = { items: 1, type: 2, date: 2, start: 2, first: 3, last: 3, email: 3, phone: 3 };
+        if (f && stepOf[f] && stepOf[f] !== state.step) go(stepOf[f]);
+        showErr((res.j && res.j.message) || 'Something went wrong — please try again.', f === 'items' ? null : f);
+        btns.forEach(function (b) { b.disabled = false; b.textContent = 'Get my invoice'; });
+      })
+      .catch(function () { showErr('Network problem — please check your connection and try again.'); btns.forEach(function (b) { b.disabled = false; b.textContent = 'Get my invoice'; }); });
+  }
+
+  /* ---------- init ---------- */
+  var sel = form.elements.type;
+  (S.event_types || []).forEach(function (t) { var o = document.createElement('option'); o.value = o.textContent = t; sel.appendChild(o); });
+  form.elements.date.min = S.min_date;
+  if (S.newclient_pct > 0) root.querySelector('.djp-nc-pct').textContent = num(S.newclient_pct) + '%'; else root.querySelector('.djp-nc-wrap').remove();
+  root.querySelector('.djp-terms').textContent = D.terms || '';
+  renderLists();
+
+  var qs = new URLSearchParams(location.search);
+  items.forEach(function (i) {
+    if (qs.get('package') === i.slug && i.kind === 'package') state.pkg = i.id;
+    if ((qs.get('add') || '').split(',').indexOf(i.slug) > -1 && i.kind !== 'package') state.picks[i.id] = 1;
+  });
+  ['type', 'date', 'guests'].forEach(function (k) {
+    var v = qs.get(k); if (!v) return;
+    if (k === 'type' && ![].some.call(sel.options, function (o) { return o.value === v; })) return;
+    form.elements[k].value = v;
+  });
+
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  form.addEventListener('submit', function (e) { e.preventDefault(); next(); });
+  root.querySelectorAll('[data-act=next]').forEach(function (b) { b.addEventListener('click', next); });
+  root.querySelector('[data-act=back]').addEventListener('click', function () { go(Math.max(1, state.step - 1)); });
+  root.querySelectorAll('.djp-steps li').forEach(function (li) {
+    li.addEventListener('click', function () { var t = +li.dataset.go; if (t < state.step) go(t); else if (t > state.step) { for (var s = state.step; s < t; s++) { var e = validate(s); if (e) { go(s); showErr(e[0], e[1]); return; } } go(t); } });
+  });
+  sync();
+  if (state.pkg || Object.keys(state.picks).length) {
+    var first = root.querySelector('.djp-opt-pk.on, .djp-opt.on');
+    if (first && qs.get('add')) setTimeout(function () { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300);
+  }
+})();

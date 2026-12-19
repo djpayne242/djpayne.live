@@ -1,0 +1,87 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/**
+ * Server-side price calculation. The booking form shows the same math live (assets/booking.js),
+ * but the invoice total is always recalculated here from the catalog.
+ */
+class DJP_Pricing {
+
+	/** Event length in hours from "HH:MM" start/end (wraps past midnight), rounded up to 0.5. */
+	public static function hours($start, $end) {
+		if (!preg_match('/^(\d{1,2}):(\d{2})$/', (string) $start, $a) || !preg_match('/^(\d{1,2}):(\d{2})$/', (string) $end, $b)) return 0;
+		$s = (int) $a[1] * 60 + (int) $a[2];
+		$e = (int) $b[1] * 60 + (int) $b[2];
+		if ($e <= $s) $e += 1440;
+		return ceil((($e - $s) / 60) * 2) / 2;
+	}
+
+	/**
+	 * @param array $items   [['id'=>int,'qty'=>int], ...] catalog picks
+	 * @param float $hours   event hours
+	 * @param array $opts    newclient(bool), custom(array of [label, qty, price]), discount_amount(float), tax(bool|null), deposit_pct(float|null)
+	 */
+	public static function quote($items, $hours, $opts = []) {
+		$s = DJP_Settings::all();
+		$hours = max(0, (float) $hours);
+		$lines = [];
+		$catalog = [];
+		foreach (DJP_Catalog::items() as $c) $catalog[(int) $c['id']] = $c;
+		$hasPackage = false;
+		foreach ((array) $items as $pick) {
+			$id = (int) ($pick['id'] ?? 0);
+			if (!isset($catalog[$id])) continue;
+			$c = $catalog[$id];
+			$qty = max(1, min((int) ($pick['qty'] ?? 1), $c['max_qty']));
+			if ($c['kind'] === 'package') {
+				if ($hasPackage) continue; // one package per booking
+				$hasPackage = true;
+				$lines[] = ['ref' => $id, 'label' => $c['title'], 'desc' => sprintf('Package · %s hrs included', self::num($c['included_hours'])), 'qty' => 1, 'unit' => (float) $c['price'], 'total' => (float) $c['price']];
+				$extra = max(0, $hours - (float) $c['included_hours']);
+				if ($extra > 0 && $c['extra_hour'] > 0) {
+					$lines[] = ['ref' => $id, 'label' => 'Additional hours', 'desc' => sprintf('%s extra hrs @ %s', self::num($extra), djp_money($c['extra_hour'])), 'qty' => $extra, 'unit' => (float) $c['extra_hour'], 'total' => round($extra * $c['extra_hour'], 2)];
+				}
+			} elseif ($c['unit'] === 'hour') {
+				$h = max($hours, (float) $c['min_hours'], 1);
+				$desc = sprintf('%s hrs @ %s/hr', self::num($h), djp_money($c['price']));
+				if ($h > $hours && $hours > 0) $desc .= sprintf(' (%s hr minimum)', self::num($c['min_hours']));
+				$lines[] = ['ref' => $id, 'label' => $c['title'], 'desc' => $desc, 'qty' => $h, 'unit' => (float) $c['price'], 'total' => round($h * $c['price'], 2)];
+			} else {
+				$lines[] = ['ref' => $id, 'label' => $c['title'], 'desc' => $c['price_note'] ? ucfirst($c['price_note']) : '', 'qty' => $qty, 'unit' => (float) $c['price'], 'total' => round($qty * $c['price'], 2)];
+			}
+		}
+		foreach ((array) ($opts['custom'] ?? []) as $cl) {
+			$label = sanitize_text_field($cl['label'] ?? '');
+			$price = (float) ($cl['price'] ?? 0);
+			$qty = max(0.5, (float) ($cl['qty'] ?? 1));
+			if ($label === '' || $price == 0) continue;
+			$lines[] = ['ref' => 0, 'label' => $label, 'desc' => sanitize_text_field($cl['desc'] ?? ''), 'qty' => $qty, 'unit' => $price, 'total' => round($qty * $price, 2)];
+		}
+
+		$subtotal = round(array_sum(array_column($lines, 'total')), 2);
+		$discounts = [];
+		if (!empty($opts['newclient']) && $s['newclient_on'] && $s['newclient_pct'] > 0) {
+			$discounts[] = ['label' => sprintf('New client discount (%s%%)', self::num($s['newclient_pct'])), 'amount' => round($subtotal * $s['newclient_pct'] / 100, 2)];
+		}
+		if (!empty($opts['discount_amount']) && (float) $opts['discount_amount'] > 0) {
+			$discounts[] = ['label' => sanitize_text_field($opts['discount_label'] ?? 'Discount'), 'amount' => round((float) $opts['discount_amount'], 2)];
+		}
+		$discount = min($subtotal, round(array_sum(array_column($discounts, 'amount')), 2));
+		$taxOn = array_key_exists('tax', $opts) && $opts['tax'] !== null ? (bool) $opts['tax'] : (bool) $s['tax_on'];
+		$tax = $taxOn ? round(($subtotal - $discount) * $s['tax_pct'] / 100, 2) : 0;
+		$total = round($subtotal - $discount + $tax, 2);
+		$depPct = isset($opts['deposit_pct']) && $opts['deposit_pct'] !== null ? (float) $opts['deposit_pct'] : ($s['deposit_on'] ? (float) $s['deposit_pct'] : 100);
+		$deposit = ($depPct > 0 && $depPct < 100) ? round($total * $depPct / 100, 2) : $total;
+
+		return [
+			'hours' => $hours, 'lines' => $lines, 'subtotal' => $subtotal, 'discounts' => $discounts, 'discount' => $discount,
+			'tax_label' => $taxOn ? sprintf('%s (%s%%)', $s['tax_label'], self::num($s['tax_pct'])) : '', 'tax' => $tax,
+			'total' => $total, 'deposit_pct' => $depPct, 'deposit' => $deposit,
+		];
+	}
+
+	public static function num($n) {
+		$n = (float) $n;
+		return floor($n) == $n ? (string) (int) $n : rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+	}
+}

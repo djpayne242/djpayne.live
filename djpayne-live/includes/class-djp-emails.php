@@ -1,0 +1,81 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Invoice / receipt emails to the client and booking alerts to the DJ. */
+class DJP_Emails {
+
+	public static function init_hooks() {
+		add_action('djp_booking_created', [__CLASS__, 'on_created'], 20, 2);
+		add_action('djp_payment_added', [__CLASS__, 'on_payment'], 20, 4);
+	}
+
+	public static function on_created($id, $data) {
+		if (($data['source'] ?? '') === 'admin' && empty($data['send_now'])) return; // staff send manually
+		self::send_invoice($id);
+		self::notify_dj($id, 'New booking request');
+	}
+
+	public static function on_payment($id, $amount, $method, $was) {
+		$b = DJP_Bookings::get($id);
+		if (!$b) return;
+		$subject = sprintf('Payment received — %s', $b['number']);
+		$intro = sprintf('We received your payment of <strong>%s</strong>. %s', esc_html(djp_money($amount)),
+			$b['status'] === 'paid' ? 'Your invoice is now <strong>paid in full</strong> and your date is locked in.' : sprintf('Your date is secured. Remaining balance: <strong>%s</strong>.', esc_html(djp_money($b['balance']))));
+		self::mail($b['client']['email'], $subject, self::wrap($b, $intro, 'View receipt'));
+		self::notify_dj($id, sprintf('Payment %s (%s)', djp_money($amount), $method));
+	}
+
+	public static function send_invoice($id) {
+		$b = DJP_Bookings::get($id);
+		if (!$b) return false;
+		$s = DJP_Settings::all();
+		$first = esc_html($b['client']['first'] ?? '');
+		$intro = sprintf('Hi %s,<br><br>Thank you for choosing %s! Your invoice <strong>%s</strong> for <strong>%s</strong> is ready. ', $first, esc_html($s['business_name']), esc_html($b['number']), esc_html(djp_money($b['quote']['total'])));
+		if ($b['quote']['deposit'] < $b['quote']['total']) $intro .= sprintf('Pay a <strong>%s deposit</strong> by credit card to lock in your date, or pay in full.', esc_html(djp_money($b['quote']['deposit'])));
+		else $intro .= 'You can pay securely by credit card using the button below.';
+		$ok = self::mail($b['client']['email'], sprintf('Your invoice %s from %s', $b['number'], $s['business_name']), self::wrap($b, $intro, 'View & pay invoice'));
+		DJP_Bookings::log($id, $ok ? 'Invoice emailed to ' . $b['client']['email'] : 'Invoice email could not be sent');
+		return $ok;
+	}
+
+	public static function notify_dj($id, $what) {
+		$b = DJP_Bookings::get($id);
+		$to = DJP_Settings::get('notify_email');
+		if (!$b || !$to) return;
+		$e = $b['event'];
+		$intro = sprintf('<strong>%s</strong><br>%s %s · %s · %s<br>%s on %s, %s–%s · %s guests<br>%s',
+			esc_html($what), esc_html($b['client']['first']), esc_html($b['client']['last']), esc_html($b['client']['email']), esc_html($b['client']['phone']),
+			esc_html($e['type'] ?? ''), esc_html($e['date'] ?? ''), esc_html($e['start'] ?? ''), esc_html($e['end'] ?? ''), esc_html($e['guests'] ?? '—'),
+			esc_html(trim(($e['venue'] ?? '') . ' ' . ($e['address'] ?? '') . ' ' . ($e['city'] ?? ''))));
+		$link = admin_url('admin.php?page=djp-bookings&view=' . $id);
+		self::mail($to, sprintf('[%s] %s — %s', $b['number'], $what, djp_money($b['quote']['total'])), self::wrap($b, $intro, 'Open in dashboard', $link));
+	}
+
+	private static function mail($to, $subject, $html) {
+		if (!is_email($to)) return false;
+		$s = DJP_Settings::all();
+		$headers = ['Content-Type: text/html; charset=UTF-8'];
+		if (is_email($s['business_email'])) $headers[] = 'Reply-To: ' . $s['business_name'] . ' <' . $s['business_email'] . '>';
+		return wp_mail($to, $subject, $html, $headers);
+	}
+
+	private static function wrap($b, $intro, $btn, $link = null) {
+		$s = DJP_Settings::all();
+		$link = $link ?: DJP_Bookings::invoice_url($b);
+		$rows = '';
+		foreach ($b['quote']['lines'] as $l) {
+			$rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #eee">' . esc_html($l['label']) . ($l['desc'] ? '<br><span style="color:#888;font-size:12px">' . esc_html($l['desc']) . '</span>' : '') . '</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right">' . esc_html(djp_money($l['total'])) . '</td></tr>';
+		}
+		foreach ($b['quote']['discounts'] as $dc) $rows .= '<tr><td style="padding:6px 0;color:#2f7d4f">' . esc_html($dc['label']) . '</td><td style="text-align:right;color:#2f7d4f">-' . esc_html(djp_money($dc['amount'])) . '</td></tr>';
+		if ($b['quote']['tax'] > 0) $rows .= '<tr><td style="padding:6px 0">' . esc_html($b['quote']['tax_label']) . '</td><td style="text-align:right">' . esc_html(djp_money($b['quote']['tax'])) . '</td></tr>';
+		$rows .= '<tr><td style="padding:10px 0;font-weight:700">Total</td><td style="text-align:right;font-weight:700">' . esc_html(djp_money($b['quote']['total'])) . '</td></tr>';
+		if ($b['paid'] > 0) $rows .= '<tr><td style="padding:4px 0">Paid</td><td style="text-align:right">-' . esc_html(djp_money($b['paid'])) . '</td></tr><tr><td style="padding:4px 0;font-weight:700">Balance due</td><td style="text-align:right;font-weight:700">' . esc_html(djp_money($b['balance'])) . '</td></tr>';
+		return '<div style="background:#0d0d0f;padding:32px 12px;font-family:Helvetica,Arial,sans-serif"><table role="presentation" style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden" width="100%" cellpadding="0" cellspacing="0">'
+			. '<tr><td style="background:#111;padding:26px 30px;color:#ff3b41;font-size:13px;letter-spacing:3px;text-transform:uppercase">' . esc_html($s['business_name']) . '<div style="color:#fff;font-size:22px;letter-spacing:0;text-transform:none;margin-top:6px;font-family:Georgia,serif">Invoice ' . esc_html($b['number']) . '</div></td></tr>'
+			. '<tr><td style="padding:28px 30px;color:#222;font-size:15px;line-height:1.55">' . $intro
+			. '<table width="100%" style="margin-top:22px;font-size:14px;border-collapse:collapse">' . $rows . '</table>'
+			. '<p style="text-align:center;margin:28px 0 8px"><a href="' . esc_url($link) . '" style="background:#e31b23;color:#fff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:700;display:inline-block">' . esc_html($btn) . '</a></p>'
+			. '</td></tr><tr><td style="padding:18px 30px;background:#faf8f4;color:#777;font-size:12px">' . esc_html($s['business_name']) . ' · ' . esc_html($s['business_phone']) . ' · ' . esc_html($s['business_email']) . '</td></tr></table></div>';
+	}
+}
+DJP_Emails::init_hooks();
