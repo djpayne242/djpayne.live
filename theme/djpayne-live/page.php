@@ -1,4 +1,4 @@
-<?php get_header(); ?>
+<?php if (djl_el_render()) return; get_header(); ?>
 <section class="page-plain">
 	<div class="wrap">
 		<?php while (have_posts()) : the_post(); ?>

@@ -24,6 +24,17 @@ Both carry the same version number and are published together in every [release]
 ## Updates — one click
 From 1.3.0 on, the plugin and the theme check this repository and **install new releases automatically** (WordPress auto-updates are switched on for both; switch them off on the Plugins / Themes screens if you prefer). To update straight away: **Dashboard → Updates → Check again → update**. WordPress checks about twice a day.
 
+## Edit the website — Customizer & Elementor (theme 1.8.0)
+
+**Appearance → Customize → DJ Payne Live** has one section for every part of the site: Contact details & social, Hero slider (up to 4 slides, each with its own photo, photo focus, headline, text and buttons), Category ticker, The Dj Payne experience, Packages, Services & add-ons, How booking works, Why choose us, The team, Looking for my mix CDs?, Photo strip, Visit or call, Let's make it unforgettable and Footer. Put `*stars*` around words in a headline to make them red.
+
+**Elementor** (free version is enough): the theme adds a **DJ Payne Live** widget group with a widget for each of those sections, plus page banner, booking form, FAQ, about story, values, contact form and map.
+
+- **Appearance → Elementor pages → Build my pages with Elementor** rebuilds Home, Services, About, Contact, FAQ and Book with the widgets, and creates an Elementor footer template. The pages look the same afterwards. **Undo** puts the theme layouts back.
+- Each widget has **Content: From Appearance → Customize (shared)** or **Custom for this widget**. Shared widgets update when you change the Customizer.
+- Footer: Customize → DJ Payne Live → Footer → *Elementor footer template* (0 = built-in footer).
+- Without Elementor, the theme shows the same sections using the Customizer settings.
+
 ## Log in / log out menu (1.5.0)
 The header has a **Log in** button (top right, next to Book now; also in the phone menu). Once logged in it becomes the person's initial with a menu:
 - **Customers:** My dashboard · My bookings & invoices · My details · Book a DJ · Log out

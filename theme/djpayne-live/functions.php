@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.7.2');
+define('DJL_VER', '1.8.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -33,18 +33,10 @@ function djl_book_url($args = []) {
 	return $args ? add_query_arg($args, home_url('/book/')) : home_url('/book/');
 }
 
-add_action('customize_register', function ($c) {
-	$c->add_section('djl', ['title' => 'DJ Payne Live', 'priority' => 25]);
-	$labels = [
-		'phone' => 'Phone', 'email' => 'Email', 'address' => 'Address', 'hours' => 'Booking hours', 'promo' => 'Promo badge (leave blank to hide)',
-		'hero_kicker' => 'Hero small heading', 'hero_title' => 'Hero headline (use <em> for the red italic word)', 'hero_sub' => 'Hero text',
-		'facebook' => 'Facebook URL', 'instagram' => 'Instagram URL', 'youtube' => 'YouTube URL', 'twitter' => 'X / Twitter URL', 'tiktok' => 'TikTok URL', 'founder' => 'Founder name',
-	];
-	foreach ($labels as $k => $l) {
-		$c->add_setting('djl_' . $k, ['default' => djl_defaults()[$k], 'sanitize_callback' => in_array($k, ['hero_title'], true) ? 'wp_kses_post' : (in_array($k, ['hours', 'hero_sub', 'address'], true) ? 'sanitize_textarea_field' : 'sanitize_text_field')]);
-		$c->add_control('djl_' . $k, ['label' => $l, 'section' => 'djl', 'type' => in_array($k, ['hours', 'hero_sub'], true) ? 'textarea' : 'text']);
-	}
-});
+/* Sections, Customizer panel and Elementor widgets */
+require_once __DIR__ . '/inc/sections.php';
+require_once __DIR__ . '/inc/customizer.php';
+require_once __DIR__ . '/inc/elementor.php';
 
 /* ---------- setup ---------- */
 add_action('after_setup_theme', function () {

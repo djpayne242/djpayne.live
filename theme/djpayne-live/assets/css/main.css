@@ -66,7 +66,7 @@ body.admin-bar .site-header.is-over{top:32px}
 .promo i{font-style:normal;color:var(--red2)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 0 var(--redglow);animation:pulse 2s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(227,27,35,.6)}70%{box-shadow:0 0 0 10px rgba(227,27,35,0)}100%{box-shadow:0 0 0 0 rgba(227,27,35,0)}}
-.hero h1{font-family:var(--font-display);font-size:clamp(52px,8.4vw,120px);line-height:.95;letter-spacing:-.01em;margin:18px 0 22px;font-weight:600}
+.hero :is(h1,.hero-h){font-family:var(--font-display);font-size:clamp(52px,8.4vw,120px);line-height:.95;letter-spacing:-.01em;margin:18px 0 22px;font-weight:600}
 .hero .lead{max-width:600px;color:#ddd8cf}
 .hero-btns{display:flex;gap:14px;flex-wrap:wrap;margin-top:32px}
 .quick{margin-top:56px;display:grid;grid-template-columns:1.2fr 1fr .8fr auto;gap:0;background:rgba(18,18,20,.72);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:8px;max-width:980px}
@@ -283,7 +283,7 @@ a.cb:hover{border-color:rgba(255,90,95,.45);transform:translateY(-2px)}
  .wrap{padding:0 20px}
  .sec{padding:80px 0}
  .hero{padding:120px 0 40px;align-items:flex-end}
- .hero h1{font-size:clamp(46px,13vw,64px)}
+ .hero :is(h1,.hero-h){font-size:clamp(46px,13vw,64px)}
  .hero-btns .btn{flex:1}
  .quick{margin-top:36px}
  .stats{grid-template-columns:repeat(2,1fr);gap:24px}
@@ -332,11 +332,11 @@ a.cb:hover{border-color:rgba(255,90,95,.45);transform:translateY(-2px)}
 .about-img img{filter:none}
 
 /* ===== Bold hip-hop headline style (Anton) ===== */
-h1,h2,.hero h1,.page-hero h1,.pp-title,.cform h2,.tm b,.stats b,.about-badge b,.steps .n,.values .n,.ticker span,.nav-list a,
+h1,h2,.hero :is(h1,.hero-h),.page-hero h1,.pp-title,.cform h2,.tm b,.stats b,.about-badge b,.steps .n,.values .n,.ticker span,.nav-list a,
 .sec-hd h2,.intro h2,.split h2,.mixes h2,.contact-band h2,.ft-cta h2,.about-grid h2{font-weight:400;text-transform:uppercase;letter-spacing:.01em;font-style:normal}
 h1 em,h2 em{font-style:normal;font-weight:400;color:var(--red)}
-.hero h1{font-size:clamp(54px,8vw,124px);line-height:.92;text-shadow:0 6px 40px rgba(0,0,0,.45)}
-.hero h1 em{display:inline-block;background:var(--red);color:#fff;padding:0 .14em;transform:skew(-6deg);margin-top:.06em}
+.hero :is(h1,.hero-h){font-size:clamp(54px,8vw,124px);line-height:.92;text-shadow:0 6px 40px rgba(0,0,0,.45)}
+.hero :is(h1,.hero-h) em{display:inline-block;background:var(--red);color:#fff;padding:0 .14em;transform:skew(-6deg);margin-top:.06em}
 .page-hero h1{font-size:clamp(46px,6.4vw,92px);line-height:.95}
 .sec-hd h2,.intro h2,.split h2,.mixes h2,.contact-band h2,.ft-cta h2,.about-grid h2{font-size:clamp(34px,4.4vw,60px);line-height:1}
 .stats b{font-size:clamp(40px,4vw,58px)}
@@ -346,7 +346,7 @@ h1 em,h2 em{font-style:normal;font-weight:400;color:var(--red)}
 .ticker span:nth-child(4n+1){color:var(--red2)}
 .cform h2{font-size:34px}
 @media (max-width:960px){.nav-list a{font-size:34px;letter-spacing:.02em}}
-@media (max-width:600px){.hero h1{font-size:clamp(46px,14vw,66px)}.page-hero h1,.page-hero.slim h1{font-size:44px}}
+@media (max-width:600px){.hero :is(h1,.hero-h){font-size:clamp(46px,14vw,66px)}.page-hero h1,.page-hero.slim h1{font-size:44px}}
 /* hero: DJ Payne portrait */
 .hb-payne{background-position:70% center}
 .hero:after{background:linear-gradient(90deg,rgba(10,10,11,.85) 0%,rgba(10,10,11,.45) 45%,rgba(10,10,11,0) 70%),linear-gradient(180deg,rgba(10,10,11,.35) 0%,rgba(10,10,11,0) 30%,rgba(10,10,11,.55) 78%,var(--bg) 100%)}
@@ -358,9 +358,9 @@ h1 em,h2 em{font-style:normal;font-weight:400;color:var(--red)}
  .hb-payne{background-position:78% top}
  .hero:after{background:linear-gradient(180deg,rgba(10,10,11,.25) 0%,rgba(10,10,11,0) 22%,rgba(10,10,11,.55) 44%,var(--bg) 64%)}
 }
-@media (max-width:600px){.hero-bg{top:34px}}
+@media (max-width:600px){.hero-bg{top:0}}
 /* "PAINLESS." — red text, no box */
-.hero h1 em{display:inline;background:none;color:var(--red);padding:0;transform:none;margin:0}
+.hero :is(h1,.hero-h) em{display:inline;background:none;color:var(--red);padding:0;transform:none;margin:0}
 
 /* ===================== Day / Night / Auto switch ===================== */
 html{color-scheme:dark}
@@ -506,8 +506,31 @@ html,body{max-width:100%;overflow-x:clip}
 }
 @media (min-width:601px){
  .hero:after{background:linear-gradient(90deg,rgba(10,10,11,.62) 0%,rgba(10,10,11,.32) 38%,rgba(10,10,11,0) 62%),linear-gradient(180deg,rgba(10,10,11,.35) 0%,rgba(10,10,11,0) 28%,rgba(10,10,11,.5) 80%,var(--bg) 100%)}
- .hero h1{text-shadow:0 4px 30px rgba(0,0,0,.55)}
+ .hero :is(h1,.hero-h){text-shadow:0 4px 30px rgba(0,0,0,.55)}
  .hero .lead{text-shadow:0 2px 14px rgba(0,0,0,.7)}
  /* booking bar under the headline: centred on the page */
  .quick{margin-left:auto;margin-right:auto}
 }
+/* ---------- 1.8 — hero slider, photo focus, Elementor ---------- */
+.hero-slides{display:grid}
+.hero-copy{grid-area:1/1;transition:opacity .9s ease,transform .9s ease}
+.hero-copy:not(.on){opacity:0;visibility:hidden;pointer-events:none;transform:translateY(14px)}
+.hero-dots{display:flex;gap:8px;margin-top:26px}
+.hero-dots button{width:30px;height:4px;border-radius:4px;border:0;padding:0;background:rgba(255,255,255,.3);cursor:pointer;transition:background .3s,width .3s}
+.hero-dots button.on{background:var(--red);width:46px}
+.hb.f-center{background-position:center}
+.hb.f-left{background-position:28% center}
+.hb.f-right:not(.hb-payne){background-position:70% center}
+@media (max-width:600px){.hb.f-right:not(.hb-payne){background-position:75% top}.hb.f-left{background-position:25% top}.hb.f-center{background-position:center top}}
+.gallery{grid-template-columns:repeat(var(--g-n,6),1fr)}
+@media (max-width:900px){.gallery{grid-template-columns:repeat(3,1fr)}}
+.split-rev .split-img{order:2}
+@media (max-width:900px){.split-rev .split-img{order:0}}
+/* Elementor */
+.djl-el{display:block}
+.djl-el .elementor-widget-container{padding:0}
+.elementor-editor-active .reveal,.elementor-editor-preview .reveal{opacity:1!important;transform:none!important}
+.site-footer-el{display:block}
+.site-footer.djl-ft-footer{padding-top:0;border-top:0}
+.site-footer.djl-ft-cta+.site-footer.djl-ft-footer{margin-top:0}
+.elementor-widget-djl-hero,.elementor-widget-djl-page-hero{width:100%}

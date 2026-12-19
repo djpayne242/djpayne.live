@@ -11,11 +11,6 @@
   });
   document.querySelectorAll('.nav a').forEach(function (a) { a.addEventListener('click', function () { hd.classList.remove('open'); document.body.style.overflow = ''; }); });
 
-  // hero crossfade
-  var slides = document.querySelectorAll('.hb');
-  if (slides.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    var i = 0; setInterval(function () { slides[i].classList.remove('on'); i = (i + 1) % slides.length; slides[i].classList.add('on'); }, 6000);
-  }
 
   // reveal + counters
   var els = document.querySelectorAll('.reveal');
@@ -66,3 +61,32 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !am.hidden) { setA(false); at.focus(); } });
   }
 })();
+
+/* Hero slider: photos + text crossfade, dots, pauses on hover. Safe to call again (Elementor re-renders). */
+window.djlHero = function (h) {
+  if (!h || h.dataset.ready) return;
+  h.dataset.ready = '1';
+  var bgs = h.querySelectorAll('.hb'), copies = h.querySelectorAll('.hero-copy'), dots = h.querySelectorAll('.hero-dots button');
+  var n = Math.min(bgs.length, copies.length); if (n < 2) return;
+  var i = 0, t = null, wait = (parseInt(h.dataset.autoplay, 10) || 7) * 1000;
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function go(k) {
+    i = (k + n) % n;
+    for (var j = 0; j < n; j++) {
+      bgs[j].classList.toggle('on', j === i); copies[j].classList.toggle('on', j === i);
+      if (j === i) copies[j].removeAttribute('aria-hidden'); else copies[j].setAttribute('aria-hidden', 'true');
+      if (dots[j]) dots[j].classList.toggle('on', j === i);
+    }
+  }
+  function play() { stop(); if (!still) t = setInterval(function () { go(i + 1); }, wait); }
+  function stop() { if (t) clearInterval(t); t = null; }
+  dots.forEach(function (d) { d.addEventListener('click', function () { go(+d.dataset.go); play(); }); });
+  h.addEventListener('mouseenter', stop); h.addEventListener('mouseleave', play);
+  h.addEventListener('focusin', stop); h.addEventListener('focusout', play);
+  play();
+};
+window.addEventListener('elementor/frontend/init', function () {
+  if (!window.elementorFrontend || !elementorFrontend.hooks) return;
+  elementorFrontend.hooks.addAction('frontend/element_ready/djl-hero.default', function ($s) { var h = ($s[0] || $s).querySelector('.djl-hero'); if (h) window.djlHero(h); });
+});
+document.querySelectorAll('.djl-hero').forEach(function (h) { window.djlHero(h); });
