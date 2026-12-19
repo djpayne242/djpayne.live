@@ -51,7 +51,7 @@ class DJP_Emails {
 		self::mail($to, sprintf('[%s] %s — %s', $b['number'], $what, djp_money($b['quote']['total'])), self::wrap($b, $intro, 'Open in dashboard', $link));
 	}
 
-	private static function mail($to, $subject, $html) {
+	public static function mail($to, $subject, $html) {
 		if (!is_email($to)) return false;
 		$s = DJP_Settings::all();
 		$headers = ['Content-Type: text/html; charset=UTF-8'];
@@ -59,7 +59,7 @@ class DJP_Emails {
 		return wp_mail($to, $subject, $html, $headers);
 	}
 
-	private static function wrap($b, $intro, $btn, $link = null) {
+	public static function wrap($b, $intro, $btn, $link = null) {
 		$s = DJP_Settings::all();
 		$link = $link ?: DJP_Bookings::invoice_url($b);
 		// Customer emails (no custom link): point account holders to their dashboard.

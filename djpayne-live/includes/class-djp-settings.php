@@ -31,6 +31,12 @@ class DJP_Settings {
 			'f_notes'         => 1,
 			'form_intro'      => '',
 			'require_account' => 1,
+			'cd_addons'       => 1,
+			'cd_changes'      => 1,
+			'cd_cancel'       => 1,
+			'cd_songs'        => 1,
+			'cd_payments'     => 1,
+			'cd_lock_days'    => 7,
 			'event_types'     => "Wedding\nBirthday\nAnniversary\nCorporate Event\nClub Night\nConcert\nBoat Cruise\nPool Party\nBaby Shower\nWedding Shower\nEngagement\nCook Out\nFundraiser\nFloat Parade\nSports Event\nOther",
 		];
 	}

@@ -3,7 +3,7 @@
  * Plugin Name: DJ Payne Live
  * Plugin URI:  https://github.com/djpayne242/djpayne.live
  * Description: DJ Payne Live bookings — packages and services, online booking, instant invoices, credit-card payment through WooCommerce, the /dj-admin/ page and FAQ. Pair it with the "DJ Payne Live" theme; Preview mode lets admins see the new theme before visitors do.
- * Version:     1.5.0
+ * Version:     1.6.0
  * Author:      Dj Payne Events
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -20,7 +20,7 @@ if (defined('DJP_VERSION') || class_exists('DJP_Catalog')) {
 	return;
 }
 
-define('DJP_VERSION', '1.5.0');
+define('DJP_VERSION', '1.6.0');
 define('DJP_FILE', __FILE__);
 define('DJP_DIR', plugin_dir_path(__FILE__));
 define('DJP_URL', plugin_dir_url(__FILE__));
@@ -43,6 +43,7 @@ require_once DJP_DIR . 'includes/class-djp-categories.php';
 require_once DJP_DIR . 'includes/class-djp-faq.php';
 require_once DJP_DIR . 'includes/class-djp-frontadmin.php';
 require_once DJP_DIR . 'includes/class-djp-accounts.php';
+require_once DJP_DIR . 'includes/class-djp-portal.php';
 require_once DJP_DIR . 'includes/class-djp-updater.php';
 
 DJP_Catalog::init();

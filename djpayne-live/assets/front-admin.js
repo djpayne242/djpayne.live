@@ -93,6 +93,7 @@
     if (f === 'paid') return b.status === 'paid';
     if (f === 'past') return b.status !== 'cancelled' && d && d < today;
     if (f === 'cancelled') return b.status === 'cancelled';
+    if (f === 'requests') return b.reqOpen;
     return true;
   }
   function renderBookings() {
@@ -102,7 +103,7 @@
   }
   function drawBookings(v, R) {
     var today = R.today, all = R.bookings;
-    var F = [['upcoming', 'Upcoming'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
     var chips = F.map(function (x) { return '<button type="button" class="fa-chip' + (view.bf === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + ' <em>' + all.filter(function (b) { return bookingFilter(b, x[0], today); }).length + '</em></button>'; }).join('');
     var q = view.bq.toLowerCase();
     var list = all.filter(function (b) {
@@ -114,7 +115,7 @@
     var rows = list.map(function (b) {
       var e = b.event;
       return '<div class="fa-row fa-bk" data-id="' + b.id + '"><div class="fa-cal">' + (e.date ? '<b>' + new Date(e.date + 'T12:00:00').getDate() + '</b><span>' + new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' }) + '</span>' : '<b>—</b>') + '</div>' +
-        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + '</b>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
         '<span class="fa-meta"><span>' + esc(e.type || 'Event') + '</span><span>' + esc(fdate(e.date)) + (e.start ? ' · ' + esc(ftime(e.start)) : '') + '</span>' + (e.venue ? '<span>' + esc(e.venue) + '</span>' : '') + '<span>' + esc(b.number) + '</span></span></button>' +
         '<div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status === 'cancelled' ? '' : (b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '<small class="ok">Paid</small>')) + '</div>' +
         '<button type="button" class="fa-btn sm" data-act="open">Open</button></div>';
@@ -128,6 +129,22 @@
     };
     var qi = v.querySelector('[data-f=bq]'); qi.oninput = function () { view.bq = qi.value; var pos = qi.selectionStart; drawBookings(v, R); var n = v.querySelector('[data-f=bq]'); n.focus(); n.setSelectionRange(pos, pos); };
   }
+  function reqCard(b) {
+    if (!b.requests || !b.requests.length) return '';
+    return '<div class="fa-card fa-reqs"><h3>Customer requests</h3>' + b.requests.map(function (q) {
+      var f = q.fields || {}, ch = Object.keys(f).map(function (k) { return '<span>' + esc(k.charAt(0).toUpperCase() + k.slice(1)) + ': ' + esc(k === 'date' ? fdate(b.event.date) : ftime(b.event[k])) + ' → <b>' + esc(k === 'date' ? fdate(f[k]) : ftime(f[k])) + '</b></span>'; }).join('');
+      return '<div class="fa-req s-' + q.status + '" data-rid="' + esc(q.id) + '"><div class="fa-req-hd"><b>' + (q.type === 'cancel' ? 'Cancel request' : 'Change request') + '</b> <span class="fa-pill p-' + (q.status === 'open' ? 'unpaid' : q.status === 'approved' ? 'paid' : 'cancelled') + '">' + (q.status === 'open' ? 'Needs a reply' : q.status === 'approved' ? 'Approved' : 'Declined') + '</span><small>' + esc(fts(q.t)) + '</small></div>' +
+        (ch ? '<div class="fa-req-ch">' + ch + '</div>' : '') + (q.msg ? '<p>“' + esc(q.msg).replace(/\n/g, '<br>') + '”</p>' : '') +
+        (q.status === 'open' ? '<textarea class="fa-in" rows="2" placeholder="Reply to the customer (optional — sent by email)"></textarea><div class="fa-req-btns"><button type="button" class="fa-btn red sm" data-dec="approve">' + (q.type === 'cancel' ? 'Approve & cancel booking' : (ch ? 'Approve & update booking' : 'Approve')) + '</button><button type="button" class="fa-btn sm" data-dec="decline">Decline</button></div>'
+          : (q.reply ? '<p class="fa-hint">Reply by ' + esc(q.by) + ': ' + esc(q.reply) + '</p>' : '<p class="fa-hint">' + esc(q.by ? 'By ' + q.by : '') + '</p>')) + '</div>';
+    }).join('') + '</div>';
+  }
+  function songCard(b) {
+    var s = b.songs || {};
+    if (!s.must && !s.dont && !s.moments) return '';
+    var blk = function (t, v) { return v ? '<div class="fa-song"><b>' + t + '</b><pre>' + esc(v) + '</pre></div>' : ''; };
+    return '<div class="fa-card"><h3>Song requests</h3>' + blk('Must play', s.must) + blk('Don\'t play', s.dont) + blk('Special moments', s.moments) + (s.updated ? '<p class="fa-hint">Updated ' + esc(fts(s.updated)) + '</p>' : '') + '</div>';
+  }
   function openBooking(b) {
     var e = b.event, c = b.client;
     var lines = b.lines.map(function (l) { return '<div class="fa-li"><span><b>' + esc(l.label) + '</b>' + (l.desc ? '<small>' + esc(l.desc) + '</small>' : '') + '</span><span>' + money(l.total) + '</span></div>'; }).join('') +
@@ -140,6 +157,7 @@
       '<div class="fa-cols"><div class="fa-card"><h3>Client</h3><p><b>' + esc(c.first + ' ' + c.last) + '</b><br><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></p></div>' +
       '<div class="fa-card"><h3>Event</h3><p><b>' + esc(e.type || 'Event') + '</b><br>' + esc(fdate(e.date)) + (e.start ? '<br>' + esc(ftime(e.start)) + ' – ' + esc(ftime(e.end)) + (e.hours ? ' (' + num(e.hours) + ' hrs)' : '') : '') + (e.guests ? '<br>' + esc(e.guests) + ' guests' : '') + (e.venue || e.address ? '<br>' + esc([e.venue, e.address, e.city].filter(Boolean).join(', ')) : '') + '</p></div></div>' +
       (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
+      reqCard(b) + songCard(b) +
       '<div class="fa-card"><h3>Invoice</h3>' + lines + '</div>' +
       '<div class="fa-card"><h3>Payments</h3>' + pays +
       (canPay ? '<form class="fa-pay" novalidate><b>Record a payment</b><div class="fa-pay-f"><label>Amount<input class="fa-in" name="amount" inputmode="decimal" value="' + b.balance.toFixed(2) + '"></label><label>Method<select class="fa-in" name="method"><option>Cash</option><option>Bank transfer</option><option>Card (in person)</option><option>Cheque</option><option>Other</option></select></label><label>Note<input class="fa-in" name="note" placeholder="Optional"></label><button class="fa-btn red" type="submit">Record</button></div></form>' : '') + '</div>' +
@@ -155,6 +173,17 @@
       CU = null;
     }
     m.addEventListener('click', function (ev) {
+      var dec = ev.target.closest('[data-dec]');
+      if (dec) {
+        var box = dec.closest('.fa-req'), approve = dec.dataset.dec === 'approve';
+        if (approve && box.querySelector('b').textContent === 'Cancel request' && !confirm('Approve and cancel this booking?')) return;
+        box.querySelectorAll('[data-dec]').forEach(function (x) { x.disabled = true; });
+        api('booking/' + b.id + '/request', 'POST', { rid: box.dataset.rid, decision: dec.dataset.dec, reply: box.querySelector('textarea').value })
+          .then(function () { toast(approve ? 'Approved — the customer was emailed' : 'Declined — the customer was emailed'); return loadBookings(true); })
+          .then(function (R) { var nb = R.bookings.filter(function (x) { return x.id === b.id; })[0]; if (nb) updated(nb); })
+          .catch(function (er) { box.querySelectorAll('[data-dec]').forEach(function (x) { x.disabled = false; }); fail(er); });
+        return;
+      }
       if (ev.target.closest('[data-act=copy]')) copy(b.invoice);
       var st = ev.target.closest('[data-act=cancel],[data-act=restore]');
       if (st) {
@@ -441,6 +470,9 @@
       '<form id="fa-form" class="fa-cards" novalidate>' +
       '<section class="fa-card"><h2>Form fields</h2><div class="fa-grid">' +
       '<div class="w2 fa-swbox">' + sw('require_account', +s.require_account, 'Customers must create an account to book', 'They get a dashboard with their bookings, invoices and payments. Turn off to allow guest bookings.') + '</div>' +
+      '<div class="w2 fa-lbl" style="margin-top:6px"><b>Customer dashboard — what customers can do</b></div>' +
+      '<div class="w2 fa-swbox">' + sw('cd_addons', +s.cd_addons, 'Add add-ons & extra hours', 'Added straight to their invoice; you get an email.') + sw('cd_changes', +s.cd_changes, 'Request changes (date, time, anything)', 'You approve or decline in Bookings.') + sw('cd_cancel', +s.cd_cancel, 'Request to cancel', 'You approve or decline; your terms are shown first.') + sw('cd_songs', +s.cd_songs, 'Song requests', 'Must play, don\'t play and special moments — editable until the event day.') + sw('cd_payments', +s.cd_payments, 'Show payment history', 'The Payments tab and "Paid to date".') + '</div>' +
+      '<label>Close online changes<input class="fa-in" type="number" min="0" max="90" name="cd_lock_days" value="' + esc(s.cd_lock_days) + '"><small>Days before the event when add-ons, change and cancel requests stop (0 = until the event day).</small></label>' +
       '<div class="w2 fa-swbox">' + sw('f_guests', +s.f_guests, 'Ask for number of guests') + sw('f_venue', +s.f_venue, 'Ask for venue and address') + sw('f_address_req', +s.f_address_req, 'Address is required', 'Only when venue & address is on') + sw('f_notes', +s.f_notes, 'Show "Anything we should know?" notes box') + '</div>' +
       area('event_types', 'Event types', 6, '(one per line — shown in the Event type menu)') + area('form_intro', 'Message at the top of the form', 2, '(optional, e.g. a holiday special)') + '</div></section>' +
       '<section class="fa-card"><h2>Deposits, discounts &amp; tax</h2><div class="fa-grid">' +

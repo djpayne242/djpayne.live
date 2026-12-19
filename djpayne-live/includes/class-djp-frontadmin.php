@@ -130,6 +130,9 @@ class DJP_FrontAdmin {
 			'payments' => array_values((array) $b['payments']),
 			'log' => array_slice(array_reverse((array) $b['log']), 0, 8),
 			'invoice' => DJP_Bookings::invoice_url($b),
+			'requests' => array_values(array_reverse((array) ($b['requests'] ?? []))),
+			'reqOpen' => (bool) array_filter((array) ($b['requests'] ?? []), function ($q) { return $q['status'] === 'open'; }),
+			'songs' => (array) ($b['songs'] ?? []),
 			'edit' => djp_is_owner() ? admin_url('admin.php?page=djp-new&edit=' . $b['id']) : '',
 		];
 	}

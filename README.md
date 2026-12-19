@@ -33,12 +33,18 @@ The header has a **Log in** button (top right, next to Book now; also in the pho
 - Customers **create an account to book** (switch this off in DJ Admin → Booking form if you want guest bookings). On step 3 of the booking form they just add a password — or tap **I have an account** to log in without losing their choices.
 - They can also sign up or log in on **/account/** (with **Forgot password?**).
 - **Customer dashboard:** upcoming events, balance due, paid to date; every booking with its invoice and **Pay deposit / Pay balance** buttons (secure card payment); a payments list; and **My details** (name, email, phone, password).
+- **Self-service on each booking (1.6.0):**
+  - **Add-ons & hours** — add services/add-ons or more hours (package, MC, booth…); live price check, invoice updates instantly, you get an email.
+  - **Request a change** — new date/time and/or a message. You approve or decline in DJ Admin → Bookings (approving updates the booking); the customer gets your reply by email and on their dashboard.
+  - **Cancel booking…** — shows your terms first, then sends a cancel request with a reason; you approve (booking cancelled) or decline.
+  - **Song requests** — must play, don't play, special moments; editable until the event day; shown in the booking in DJ Admin.
+- **Your controls** (DJ Admin → Booking form → *Customer dashboard*): switch each of the above on/off, show/hide payment history, and **Close online changes** X days before the event (default 7) — after that customers see a "call us" note (song requests stay open).
 - Customers never see the WordPress back end; DJs are sent to DJ Admin.
 - Old bookings made without an account join the customer's account when they open that invoice link while logged in with the same email.
 
 ## Front-end admin — djpayne.live/dj-admin/
 Log in, then open **/dj-admin/** (or use **DJ Admin** in the account menu). Works on phone and computer.
-- **Bookings** — every booking (Upcoming, Balance due, Paid, Past, Cancelled, search). Open one for client & event details, the invoice, payments and history; **record a cash/bank payment**, copy the invoice link, edit, cancel or restore.
+- **Bookings** — every booking (Upcoming, **Requests**, Balance due, Paid, Past, Cancelled, search). Customer change/cancel requests appear in the booking with **Approve / Decline** and an optional reply; song requests show there too. Open one for client & event details, the invoice, payments and history; **record a cash/bank payment**, copy the invoice link, edit, cancel or restore.
 - **Customers** — everyone with an account or a booking: contact details, bookings, paid and owed; send a password-reset email.
 - **Team** *(admins only)* — add a DJ by name and email (they're emailed a link to set a password) or remove their access. **DJs** see only Bookings and Customers; **admins** see everything below too.
 - **Products & packages** — add, edit, duplicate, delete, hide/show, reorder; prices, hours, extra-hour rates, quantities, photos, descriptions, "what's included".

@@ -52,6 +52,7 @@ class DJP_Accounts {
 	public static function assets() {
 		wp_register_style('djp-account', DJP_URL . 'assets/account.css', [], DJP_VERSION);
 		wp_register_script('djp-account', DJP_URL . 'assets/account.js', [], DJP_VERSION, true);
+		wp_register_script('djp-account-portal', DJP_URL . 'assets/account-portal.js', ['djp-account'], DJP_VERSION, true);
 	}
 
 	/** The account page shows personal data and forms: never cache it. */
@@ -232,11 +233,11 @@ class DJP_Accounts {
 			'rest' => esc_url_raw(rest_url('djp/v1/account/')),
 			'nonce' => is_user_logged_in() ? wp_create_nonce('wp_rest') : '',
 			'redirect' => $redirect,
-		]) . ';', 'before');
+		] + (is_user_logged_in() && class_exists('DJP_Portal') ? self::portal_boot() : [])) . ';', 'before');
 		ob_start();
 		echo '<div class="djp-acc" id="djp-acc">';
 		if (!is_user_logged_in()) self::render_auth($redirect);
-		else self::render_dashboard();
+		else { wp_enqueue_script('djp-account-portal'); self::render_dashboard(); }
 		echo '</div>';
 		return ob_get_clean();
 	}
@@ -284,6 +285,45 @@ class DJP_Accounts {
 		<?php
 	}
 
+	/** Data for the dashboard's add-on / change / cancel / song windows. */
+	private static function portal_boot() {
+		$bk = [];
+		foreach (self::bookings_for(get_current_user_id()) as $b) $bk[$b['id']] = DJP_Portal::client_data($b);
+		$s = DJP_Settings::all();
+		return ['perms' => DJP_Portal::perms(), 'addable' => DJP_Portal::addable(), 'bk' => $bk, 'phone' => $s['business_phone'], 'terms' => $s['terms'], 'minDate' => DJP_REST::public_settings()['min_date']];
+	}
+
+	/** Requests, notes and action buttons under a booking card. */
+	private static function card_extras($b) {
+		if (!class_exists('DJP_Portal')) return '';
+		$P = DJP_Portal::perms();
+		$h = '';
+		foreach (array_reverse((array) ($b['requests'] ?? [])) as $q) {
+			$label = $q['type'] === 'cancel' ? 'Cancel request' : 'Change request';
+			$st = ['open' => 'Waiting for reply', 'approved' => 'Approved', 'declined' => 'Declined'][$q['status']] ?? $q['status'];
+			$what = [];
+			foreach ((array) $q['fields'] as $k => $v) $what[] = ucfirst($k) . ' → ' . ($k === 'date' ? date_i18n('M j, Y', strtotime($v . ' 12:00')) : date_i18n('g:i A', strtotime('2000-01-01 ' . $v)));
+			$h .= '<div class="acc-req r-' . esc_attr($q['status']) . '"><div><b>' . esc_html($label) . '</b> <span class="acc-pill rq-' . esc_attr($q['status']) . '">' . esc_html($st) . '</span><small>' . esc_html(date_i18n('M j', (int) $q['t'])) . ($what ? ' · ' . esc_html(implode(' · ', $what)) : '') . '</small>'
+				. ($q['msg'] !== '' ? '<p>“' . esc_html(wp_trim_words($q['msg'], 40)) . '”</p>' : '')
+				. ($q['reply'] !== '' ? '<p class="acc-reply"><b>Reply:</b> ' . esc_html($q['reply']) . '</p>' : '') . '</div></div>';
+		}
+		$songs = (array) ($b['songs'] ?? []);
+		$n = 0; foreach (['must', 'dont', 'moments'] as $k) if (trim((string) ($songs[$k] ?? '')) !== '') $n++;
+		$btn = [];
+		$locked = DJP_Portal::locked($b);
+		if (!$locked) {
+			if ($P['addons']) $btn[] = '<button type="button" class="acc-act" data-act="addons" data-id="' . (int) $b['id'] . '"><i>＋</i>Add-ons &amp; hours</button>';
+			if ($P['changes'] && !DJP_Portal::open_request($b, 'change')) $btn[] = '<button type="button" class="acc-act" data-act="change" data-id="' . (int) $b['id'] . '"><i>✎</i>Request a change</button>';
+		}
+		if ($P['songs'] && DJP_Portal::songs_open($b)) $btn[] = '<button type="button" class="acc-act" data-act="songs" data-id="' . (int) $b['id'] . '"><i>♫</i>' . ($n ? 'Song requests <em>' . $n . '/3</em>' : 'Song requests') . '</button>';
+		if (!$locked && $P['cancel'] && !DJP_Portal::open_request($b, 'cancel')) $btn[] = '<button type="button" class="acc-act ghost" data-act="cancel" data-id="' . (int) $b['id'] . '">Cancel booking…</button>';
+		$note = '';
+		$left = DJP_Portal::days_left($b);
+		if ($locked && $b['status'] !== 'cancelled' && $left !== null && $left >= 0 && ($P['addons'] || $P['changes'] || $P['cancel'])) $note = '<p class="acc-lock">Online changes are closed this close to your event — call <a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', DJP_Settings::get('business_phone'))) . '">' . esc_html(DJP_Settings::get('business_phone')) . '</a> and we\'ll help.</p>';
+		if (!$h && !$btn && !$note) return '';
+		return '<div class="acc-bk-x">' . $h . $note . ($btn ? '<div class="acc-acts">' . implode('', $btn) . '</div>' : '') . '</div>';
+	}
+
 	private static function render_dashboard() {
 		$u = wp_get_current_user();
 		$list = self::bookings_for($u->ID);
@@ -313,10 +353,11 @@ class DJP_Accounts {
 	<div class="acc-stats">
 		<div><small>Upcoming events</small><b><?php echo (int) $upcoming; ?></b></div>
 		<div class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Balance due</small><b><?php echo esc_html(djp_money($due)); ?></b></div>
-		<div><small>Paid to date</small><b><?php echo esc_html(djp_money($paid)); ?></b></div>
+		<?php if (!class_exists('DJP_Portal') || DJP_Portal::perms()['payments']) : ?><div><small>Paid to date</small><b><?php echo esc_html(djp_money($paid)); ?></b></div><?php endif; ?>
 	</div>
 
-	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Bookings &amp; invoices</a><a href="#payments">Payments</a><a href="#details">My details</a></nav>
+	<?php $showPay = !class_exists('DJP_Portal') || DJP_Portal::perms()['payments']; ?>
+	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Bookings &amp; invoices</a><?php if ($showPay) : ?><a href="#payments">Payments</a><?php endif; ?><a href="#details">My details</a></nav>
 
 	<section class="acc-sec" id="bookings" data-sec>
 		<?php if (!$list) : ?>
@@ -349,11 +390,12 @@ class DJP_Accounts {
 						<?php endif; ?>
 					</div>
 				</div>
+				<?php echo self::card_extras($b); // phpcs:ignore ?>
 			</article>
 		<?php endforeach; endif; ?>
 	</section>
 
-	<section class="acc-sec" id="payments" data-sec hidden>
+	<?php if ($showPay) : ?><section class="acc-sec" id="payments" data-sec hidden>
 		<?php if (!$payments) : ?><div class="acc-empty"><b>No payments yet.</b><p>Card payments and any cash or bank payments we record show up here.</p></div>
 		<?php else : ?>
 		<div class="acc-table" role="table">
@@ -363,7 +405,7 @@ class DJP_Accounts {
 			<?php endforeach; ?>
 		</div>
 		<?php endif; ?>
-	</section>
+	</section><?php endif; ?>
 
 	<section class="acc-sec" id="details" data-sec hidden>
 		<form class="acc-form acc-profile" data-form="profile" novalidate>
