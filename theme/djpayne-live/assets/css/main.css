@@ -499,3 +499,15 @@ html[data-theme=light] :is(.site-header:not(.is-over),.site-header.scrolled,.sit
 }
 /* never let anything push the page sideways (keeps the banner edge to edge) */
 html,body{max-width:100%;overflow-x:clip}
+/* 1.7.2 — banner photo edge to edge on wide screens: the photo fades to black on its left ~25%,
+   so on screens wider than a phone the photo box extends past the left edge and that dark strip is hidden */
+@media (min-width:601px) and (min-aspect-ratio:5/4){
+ .hb-payne{left:-30%;background-position:right 22%}
+}
+@media (min-width:601px){
+ .hero:after{background:linear-gradient(90deg,rgba(10,10,11,.62) 0%,rgba(10,10,11,.32) 38%,rgba(10,10,11,0) 62%),linear-gradient(180deg,rgba(10,10,11,.35) 0%,rgba(10,10,11,0) 28%,rgba(10,10,11,.5) 80%,var(--bg) 100%)}
+ .hero h1{text-shadow:0 4px 30px rgba(0,0,0,.55)}
+ .hero .lead{text-shadow:0 2px 14px rgba(0,0,0,.7)}
+ /* booking bar under the headline: centred on the page */
+ .quick{margin-left:auto;margin-right:auto}
+}
