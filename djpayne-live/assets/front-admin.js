@@ -90,6 +90,8 @@
     function esck(e) { if (e.key === 'Escape') m.close(); }
     document.addEventListener('keydown', esck);
     m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-act=close]')) m.close(); });
+    // Never let the dark background scroll the window out of view (only the window's own body scrolls).
+    m.addEventListener('scroll', function () { if (m.scrollTop && getComputedStyle(m).overflowY !== 'auto') m.scrollTop = 0; });
     return m;
   }
   function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Link copied'); }).catch(function () { prompt('Copy this link:', text); }); }

@@ -489,3 +489,7 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
 .fa-test .fa-in{flex:1;min-width:220px}
 @media (max-width:760px){.fa-send-btns{grid-template-columns:repeat(3,1fr)}.fa-test .fa-btn{flex:1}}
 .fa-delnote{margin:0 0 10px}
+/* 1.9.2: hidden tick-boxes stay inside their label, so ticking one never scrolls the pop-up window off screen */
+.fa-iv-ck,.fa-sw,.fa-seg label,.fa-team-type label{position:relative}
+.fa-iv-ck input,.fa-sw input,.fa-seg input{left:0;top:0;margin:0}
+.fa-modal{overflow:clip}
