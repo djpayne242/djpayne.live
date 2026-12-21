@@ -108,7 +108,11 @@ abstract class DJL_El_Base extends Widget_Base {
 
 	protected function render() {
 		$def = djl_section_defs()[$this->djl];
-		$v = (!empty($def['cz']) && $this->get_settings('djl_source') !== 'custom') ? null : $this->values();
+		$src = $this->get_settings('djl_source');
+		$saved = (array) $this->get_data('settings');
+		// Widgets saved before this section had a "shared" option keep their own content.
+		if (!isset($saved['djl_source']) && array_intersect_key($saved, $def['fields'])) $src = 'custom';
+		$v = (!empty($def['cz']) && $src !== 'custom') ? null : $this->values();
 		if (in_array($this->djl, ['cta', 'footer'], true)) {
 			// Footer pieces need the footer background when used outside the theme's footer.
 			echo '<div class="site-footer djl-ft-' . esc_attr($this->djl) . '">';

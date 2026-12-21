@@ -53,6 +53,8 @@ class DJP_FrontAdmin {
 			],
 			'user' => wp_get_current_user()->display_name,
 			'owner' => djp_is_owner(),
+			'menu' => get_user_meta(get_current_user_id(), 'djp_fa_menu', true) === 'top' ? 'top' : 'left',
+			'wp' => djp_is_owner() ? admin_url() : '',
 		];
 		$boot['links']['account'] = djp_account_url();
 		include DJP_DIR . 'templates/front-admin.php';
@@ -71,6 +73,7 @@ class DJP_FrontAdmin {
 		$sr('booking/(?P<id>\d+)/status', 'POST', 'booking_status');
 		$sr('customers', 'GET', 'customers');
 		$sr('customer/(?P<id>\d+)/reset', 'POST', 'customer_reset');
+		$sr('prefs', 'POST', 'prefs');
 		$r = function ($path, $methods, $cb) use ($perm) { register_rest_route('djp/v1', '/admin/' . $path, ['methods' => $methods, 'callback' => [__CLASS__, $cb], 'permission_callback' => $perm]); };
 		// Admins only
 		$r('team', 'GET', 'team');
@@ -91,6 +94,42 @@ class DJP_FrontAdmin {
 		$r('invoice', 'POST', 'invoice_save');
 		$r('invoice/(?P<id>\d+)', 'POST', 'invoice_save');
 		$r('booking/(?P<id>\d+)/email', 'POST', 'booking_email');
+		// Settings → website widgets (theme sections)
+		$r('site', 'GET', 'site');
+		$r('site-general', 'POST', 'site_general');
+		$r('site/(?P<sec>[a-z_]+)', 'POST', 'site_save');
+		$r('site/(?P<sec>[a-z_]+)/reset', 'POST', 'site_reset');
+	}
+
+	/* ---------- preferences (menu position) ---------- */
+	public static function prefs(WP_REST_Request $req) {
+		$m = $req->get_param('menu');
+		if ($m !== null) update_user_meta(get_current_user_id(), 'djp_fa_menu', $m === 'top' ? 'top' : 'left');
+		return ['ok' => true, 'menu' => get_user_meta(get_current_user_id(), 'djp_fa_menu', true) ?: 'left'];
+	}
+
+	/* ---------- website widgets (needs the DJ Payne Live theme 1.9+) ---------- */
+	private static function theme_ready() { return function_exists('djl_admin_schema'); }
+	public static function site() {
+		if (!self::theme_ready()) return ['available' => false, 'message' => 'Website widgets need the DJ Payne Live theme 1.9 or newer. Update the theme in Dashboard → Updates.'];
+		return djl_admin_schema();
+	}
+	public static function site_general(WP_REST_Request $req) {
+		if (!self::theme_ready()) return self::err('Update the DJ Payne Live theme first.');
+		djl_admin_save_general((array) $req->get_param('values'));
+		return ['ok' => true, 'site' => djl_admin_schema()];
+	}
+	public static function site_save(WP_REST_Request $req) {
+		if (!self::theme_ready()) return self::err('Update the DJ Payne Live theme first.');
+		$res = djl_admin_save(sanitize_key($req['sec']), (array) $req->get_param('values'), $req->get_param('adv'), sanitize_key((string) $req->get_param('page')));
+		if (is_wp_error($res)) return self::err($res->get_error_message());
+		return ['ok' => true, 'site' => djl_admin_schema()];
+	}
+	public static function site_reset(WP_REST_Request $req) {
+		if (!self::theme_ready()) return self::err('Update the DJ Payne Live theme first.');
+		$res = djl_admin_reset(sanitize_key($req['sec']), sanitize_key((string) $req->get_param('page')));
+		if (is_wp_error($res)) return self::err($res->get_error_message());
+		return ['ok' => true, 'site' => djl_admin_schema()];
 	}
 
 	/* ---------- invoices ---------- */

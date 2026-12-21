@@ -145,17 +145,17 @@ function djl_section_defs() {
 			'lead' => ['Text', 'textarea', ''],
 			'slim' => ['Shorter banner', 'toggle', 0],
 		]],
-		'booking' => ['title' => 'Booking form', 'icon' => 'eicon-form-horizontal', 'cz' => false, 'desc' => 'The 3-step booking & instant invoice form. Settings: DJ Admin → Booking form.', 'fields' => [
+		'booking' => ['title' => 'Booking form', 'icon' => 'eicon-form-horizontal', 'cz' => true, 'desc' => 'The 3-step booking & instant invoice form. Settings: DJ Admin → Booking form.', 'fields' => [
 			'help' => ['Show "Prefer to talk it through?" line', 'toggle', 1],
 		]],
-		'faq' => ['title' => 'FAQ', 'icon' => 'eicon-accordion', 'cz' => false, 'desc' => 'Questions come from DJ Admin → FAQ page.', 'fields' => [
+		'faq' => ['title' => 'FAQ', 'icon' => 'eicon-accordion', 'cz' => true, 'desc' => 'Questions come from DJ Admin → FAQ page.', 'fields' => [
 			'kicker' => ['Small heading (empty = none)', 'text', ''],
 			'title' => ['Headline (empty = none)', 'html', ''],
 			'limit' => ['How many (0 = all)', 'number', 0],
 			'buttons' => ['Buttons under the list', 'select', 'book', ['book' => 'Book online + Ask a question', 'all' => 'All questions', 'none' => 'None']],
 			'bg' => ['Background', 'select', 'plain', ['plain' => 'Plain', 'alt' => 'Tinted']],
 		]],
-		'about_story' => ['title' => 'About — story', 'icon' => 'eicon-image-box', 'cz' => false, 'fields' => [
+		'about_story' => ['title' => 'About — story', 'icon' => 'eicon-image-box', 'cz' => true, 'fields' => [
 			'image' => ['Photo', 'image', $I('team/dj-payne-portrait.jpg')],
 			'badge_n' => ['Badge number', 'text', '30'],
 			'badge_text' => ['Badge text', 'text', 'years of undefeated success'],
@@ -165,18 +165,18 @@ function djl_section_defs() {
 			'body' => ['Story (blank line = new paragraph)', 'textarea', "What started behind the decks with DJ Payne has grown into a full events company — resident DJs and hosts, professional sound systems, dance floors, lighting, photo and 360 booths, and special effects like cold sparkles and low fog. Our services are among the most sought-after in the country.\n\nThe Dj Payne Mix CD series is recognised as one of the best mix CD series to hit the streets of The Bahamas — and that same energy comes to every event we play."],
 			'stats' => ['Numbers', 'list', [['number' => '12', 'suffix' => 'k', 'label' => 'Events played'], ['number' => '5.8', 'suffix' => 'k', 'label' => 'Trusted clients'], ['number' => '30', 'suffix' => '', 'label' => 'Years']], 4, ['number' => ['Number', 'text'], 'suffix' => ['After the number', 'text'], 'label' => ['Label', 'text']]],
 		]],
-		'values' => ['title' => 'Values', 'icon' => 'eicon-number-field', 'cz' => false, 'fields' => [
+		'values' => ['title' => 'Values', 'icon' => 'eicon-number-field', 'cz' => true, 'fields' => [
 			'items' => ['Values', 'list', [
 				['title' => 'Safety', 'text' => 'Professional, well-maintained equipment, safe cabling and effects approved for indoor venues.'],
 				['title' => 'Community', 'text' => 'Proudly Bahamian — supporting local events, fundraisers and celebrations across the islands.'],
 				['title' => 'Service', 'text' => 'Clear pricing, fast replies and a team that shows up early and leaves the room better than we found it.'],
 			], 6, ['title' => ['Title', 'text'], 'text' => ['Text', 'textarea']]],
 		]],
-		'contact_form' => ['title' => 'Contact details & form', 'icon' => 'eicon-envelope', 'cz' => false, 'desc' => 'Phone, email, hours and address come from Appearance → Customize → DJ Payne Live → Contact details & social.', 'fields' => [
+		'contact_form' => ['title' => 'Contact details & form', 'icon' => 'eicon-envelope', 'cz' => true, 'desc' => 'Phone, email, hours and address come from Appearance → Customize → DJ Payne Live → Contact details & social.', 'fields' => [
 			'form_title' => ['Form title', 'text', 'Send a message'],
 			'socials' => ['Show "Follow us"', 'toggle', 1],
 		]],
-		'map' => ['title' => 'Map', 'icon' => 'eicon-google-maps', 'cz' => false, 'fields' => [
+		'map' => ['title' => 'Map', 'icon' => 'eicon-google-maps', 'cz' => true, 'fields' => [
 			'address' => ['Address to show', 'text', 'Prince Charles Drive, Nassau, Bahamas'],
 			'height' => ['Height (px)', 'number', 420],
 		]],
@@ -224,7 +224,12 @@ function djl_get($sec) {
 function djl_render($sec, $vals = null) {
 	$v = is_array($vals) ? array_merge(djl_get($sec), $vals) : djl_get($sec);
 	$fn = 'djl_sec_' . $sec;
-	if (function_exists($fn)) $fn($v);
+	if (!function_exists($fn)) return;
+	$wrap = function_exists('djl_adv_open') ? djl_adv_open($sec) : '';
+	if ($wrap === false) return; // switched off in Advanced settings
+	echo $wrap;
+	$fn($v);
+	if ($wrap !== '') echo '</div>';
 }
 function djl_render_html($sec, $vals = null) { ob_start(); djl_render($sec, $vals); return ob_get_clean(); }
 

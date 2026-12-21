@@ -118,9 +118,9 @@ function djl_el_row($sec, $vals = []) {
 }
 
 /** The layout of each page, built from the widgets. Empty values = follow the Customizer. */
-function djl_el_layouts() {
+function djl_el_layouts($raw = false) {
 	$I = 'djl_img';
-	return [
+	$L = [
 		'home' => [['hero'], ['ticker'], ['intro'], ['packages'], ['services'], ['how'], ['why'], ['team'], ['mixes'], ['gallery'], ['contact']],
 		'services' => [
 			['page_hero', ['image' => $I('hero/hero-crowd.jpg'), 'kicker' => 'Transparent pricing', 'title' => 'Packages &amp; <em>services</em>', 'lead' => 'Choose a curated package or build your own. Every price is shown up front — book online and get your invoice instantly.']],
@@ -148,6 +148,11 @@ function djl_el_layouts() {
 			['booking'],
 		],
 	];
+	if ($raw || !function_exists('djl_page_banner')) return $L;
+	// Page banners changed in DJ Admin → Settings → Page banner
+	foreach ($L as $slug => &$rows) foreach ($rows as &$row) if ($row[0] === 'page_hero') $row[1] = djl_page_banner($slug, $row[1] ?? []);
+	unset($rows, $row);
+	return $L;
 }
 
 function djl_el_page_ids() {

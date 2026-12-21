@@ -42,6 +42,15 @@ The header has a **Log in** button (top right, next to Book now; also in the pho
 - **Customers:** My dashboard · My bookings & invoices · My details · Book a DJ · Log out
 - **Admins and DJs:** DJ Admin · My account · Book a DJ · Log out (admins also get WordPress dashboard)
 
+## DJ Admin menu & Settings (1.9.0)
+
+- **Menu position:** the DJ Admin menu now sits on the **left side** on computers. Switch it to the **top** with the button at the bottom of the menu, or in Settings → Main settings (remembered per user). On phones it's always along the top.
+- **Settings** tab (owner only):
+  - **Main settings:** menu position, **Open WordPress dashboard** (the WordPress link lives here now), Customizer and Elementor pages, and contact details & social links.
+  - **Website widgets A–Z:** every website section — About story, Booking form, Category ticker, Contact details & form, FAQ, Footer, Hero slider, How booking works, Let's make it unforgettable, Looking for my mix CDs?, Map, Packages, Page banner (one per inner page), Photo strip, Services & add-ons, The Dj Payne experience, The team, Values, Visit or call, Why choose us.
+  - Each widget has **Content** (text, photos with upload, buttons, lists you can add to, remove and reorder) and **Advanced** (show/hide, hide on phones or computers, section ID, CSS class, space above/below, background, text and accent colours, custom CSS). **Reset to original** puts a widget back.
+- These are the same settings as Appearance → Customize → DJ Payne Live and the Elementor widgets set to "From Appearance → Customize (shared)". Advanced settings apply everywhere the widget is used. Needs theme 1.9.0 or newer.
+
 ## Invoices in DJ Admin (1.8.2)
 
 In **djpayne.live/dj-admin/** click **+ New invoice**: pick an existing customer or type a new one, add the event details, tick packages, services and add-ons (set hours or quantities), add custom lines, discounts, VAT and the deposit %. The total updates as you go. Then **Create & take card payment**, **Create & email to client** or **Create only**. Open any booking to **Edit invoice** or **Email to client**. No need to go into WordPress.

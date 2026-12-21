@@ -534,3 +534,8 @@ html,body{max-width:100%;overflow-x:clip}
 .site-footer.djl-ft-footer{padding-top:0;border-top:0}
 .site-footer.djl-ft-cta+.site-footer.djl-ft-footer{margin-top:0}
 .elementor-widget-djl-hero,.elementor-widget-djl-page-hero{width:100%}
+
+/* 1.9 — Advanced settings (DJ Admin → Settings) */
+.djl-s{display:block}
+@media (max-width:767px){.djl-hide-phone{display:none!important}}
+@media (min-width:768px){.djl-hide-desktop{display:none!important}}

@@ -3,7 +3,7 @@
   'use strict';
   var B = window.DJP_FA, app = document.getElementById('fa-app');
   var S = null; // state from the server
-  var dirty = { form: false, faq: false };
+  var dirty = { form: false, faq: false, site: false };
   var view = { tab: 'bookings', q: '', kind: '', cat: '', bf: 'upcoming', bq: '', cq: '' };
   var KINDS = { package: 'Package', service: 'Service', addon: 'Add-on' };
 
@@ -47,15 +47,25 @@
 
   /* ---------- tabs ---------- */
   function setTab(t) {
-    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team)$/ : /^(bookings|customers)$/;
+    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team|settings)$/ : /^(bookings|customers)$/;
     if (!ok.test(t)) t = 'bookings';
+    if (view.tab === 'settings' && t !== 'settings' && dirty.site) { if (!confirm('You have unsaved changes in Settings. Leave without saving?')) { history.replaceState(null, '', '#settings'); return; } dirty.site = false; }
     view.tab = t;
     $$('.fa-tabs a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); });
     render();
   }
   window.addEventListener('hashchange', function () { setTab(location.hash.slice(1)); });
   app.addEventListener('click', function (e) { if (e.target.closest('[data-act=newinv]')) openInvoice(null); });
-  window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq || dirty.site) { e.preventDefault(); e.returnValue = ''; } });
+  /* ---------- menu position (left side or top) ---------- */
+  function setMenu(m, quiet) {
+    m = m === 'top' ? 'top' : 'left'; B.menu = m;
+    document.body.classList.toggle('fa-menu-left', m === 'left'); document.body.classList.toggle('fa-menu-top', m === 'top');
+    var b = $('.fa-menu-sw'); if (b) b.textContent = m === 'top' ? '⇤ Menu on the left' : '⇡ Menu on top';
+    $$('[name=fa-menupos]').forEach(function (x) { x.checked = x.value === m; });
+    api('prefs', 'POST', { menu: m }).then(function () { if (!quiet) toast(m === 'top' ? 'Menu moved to the top' : 'Menu moved to the left'); }).catch(fail);
+  }
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-act=menupos]')) setMenu(B.menu === 'top' ? 'left' : 'top'); });
 
   function render() {
     if (!S) return;
@@ -63,7 +73,7 @@
       (B.owner ? '<button type="button" class="fa-stat-link" data-act="newinv">+ New invoice</button>' : '') + '</div>';
     var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
     app.innerHTML = stats + warn + '<div id="fa-view"></div>';
-    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq })[view.tab]();
+    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings })[view.tab]();
   }
 
   /* =================== shared bits =================== */
@@ -637,6 +647,169 @@
       }).catch(fail).then(function () { btn.disabled = false; btn.textContent = 'Save booking form'; });
     });
   }
+
+  /* =================== SETTINGS =================== */
+  var SITE = null, openW = '', wTab = 'content', wPage = {};
+  var URL_HINT = 'Shortcuts: {book} booking page · {tel} phone · {youtube} · {home}/services/';
+  function loadSite(force) { if (SITE && !force) return Promise.resolve(SITE); return api('site').then(function (r) { SITE = r; return r; }); }
+  function renderSettings() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div><div class="fa-loading">Loading settings…</div>';
+    loadSite().then(function () { drawSettings(v); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load settings: ' + e.message; });
+  }
+  function fieldHTML(fd, val, attr) {
+    var t = fd.type, a = attr + ' data-t="' + t + '"', lab = '<span class="fa-lbl">' + esc(fd.label) + '</span>';
+    val = val == null ? '' : val;
+    if (t === 'html') val = String(val).replace(/<em>([\s\S]*?)<\/em>/gi, '*$1*');
+    if (t === 'toggle') return '<label class="fa-sw fa-w-f"><input type="checkbox" ' + a + (+val ? ' checked' : '') + '><i></i><span><b>' + esc(fd.label) + '</b></span></label>';
+    if (t === 'select') return '<label class="fa-w-f">' + lab + '<select class="fa-in" ' + a + '>' + Object.keys(fd.options).map(function (k) { return '<option value="' + esc(k) + '"' + (String(val) === k ? ' selected' : '') + '>' + esc(fd.options[k]) + '</option>'; }).join('') + '</select></label>';
+    if (t === 'textarea' || t === 'html' || t === 'css') return '<label class="fa-w-f w2">' + lab + '<textarea class="fa-in' + (t === 'css' ? ' fa-mono' : '') + '" rows="' + (t === 'css' ? 4 : (String(val).length > 140 ? 4 : 2)) + '" ' + a + '>' + esc(val) + '</textarea></label>';
+    if (t === 'number') return '<label class="fa-w-f">' + lab + '<input class="fa-in" type="number" min="0" inputmode="numeric" value="' + esc(val) + '" ' + a + '></label>';
+    if (t === 'color') return '<label class="fa-w-f">' + lab + '<span class="fa-color"><input type="color" value="' + esc(/^#[0-9a-f]{6}$/i.test(val) ? val : '#e31b23') + '" data-pick aria-label="Pick colour"><input class="fa-in" placeholder="Default" value="' + esc(val) + '" ' + a + '><button type="button" class="fa-btn sm ghost" data-act="clrcolor">Default</button></span></label>';
+    if (t === 'image') return '<div class="fa-w-f w2 fa-w-img">' + lab + '<div class="fa-w-imgrow"><span class="fa-w-thumb"' + (val ? ' style="background-image:url(\'' + esc(val) + '\')"' : '') + '>' + (val ? '' : 'No photo') + '</span><div class="fa-w-imgctl"><input class="fa-in" placeholder="Photo link" value="' + esc(val) + '" ' + a + '><label class="fa-btn sm">Upload photo<input type="file" accept="image/*" data-upload hidden></label></div></div></div>';
+    return '<label class="fa-w-f' + (t === 'url' ? '' : '') + '">' + lab + '<input class="fa-in" value="' + esc(val) + '" ' + a + '>' + (t === 'url' ? '<small class="fa-hint">' + esc(URL_HINT) + '</small>' : '') + '</label>';
+  }
+  function listItemHTML(fd, it, i) {
+    var name = fd.label.replace(/s$/, '');
+    return '<div class="fa-w-item" data-item><div class="fa-w-item-hd"><b>' + esc(name) + ' ' + (i + 1) + '</b><span><button type="button" class="fa-btn sm ghost" data-act="up" aria-label="Move up">↑</button><button type="button" class="fa-btn sm ghost" data-act="down" aria-label="Move down">↓</button><button type="button" class="fa-btn sm danger" data-act="rmitem">Remove</button></span></div><div class="fa-w-grid">' +
+      fd.sub.map(function (sf) { return fieldHTML(sf, it[sf.key], 'data-sk="' + sf.key + '"'); }).join('') + '</div></div>';
+  }
+  function contentHTML(sec, vals) {
+    return '<div class="fa-w-grid">' + sec.fields.map(function (fd) {
+      if (fd.type !== 'list') return fieldHTML(fd, vals[fd.key], 'data-k="' + fd.key + '"');
+      var items = vals[fd.key] || [];
+      return '<div class="fa-w-list w2" data-list="' + fd.key + '" data-max="' + fd.max + '"><div class="fa-w-list-hd"><b>' + esc(fd.label) + '</b><small class="fa-hint">up to ' + fd.max + '</small></div><div class="fa-w-items">' + items.map(function (it, i) { return listItemHTML(fd, it, i); }).join('') + '</div>' +
+        '<button type="button" class="fa-btn sm" data-act="additem"' + (items.length >= fd.max ? ' hidden' : '') + '>+ Add ' + esc(fd.label.replace(/s$/, '').toLowerCase()) + '</button></div>';
+    }).join('') + '</div>';
+  }
+  function advHTML(sec) {
+    return '<p class="fa-hint">These apply wherever this widget appears on the site (theme pages and Elementor).</p><div class="fa-w-grid">' + SITE.advanced.map(function (fd) { return fieldHTML(fd, sec.adv[fd.key], 'data-a="' + fd.key + '"'); }).join('') + '</div>';
+  }
+  function advPills(sec) {
+    var a = sec.adv, p = [];
+    if (!+a.show) p.push('<span class="fa-pill p-cancelled">Hidden</span>');
+    else { if (+a.hide_phone) p.push('<span class="fa-pill">Hidden on phones</span>'); if (+a.hide_desktop) p.push('<span class="fa-pill">Hidden on computers</span>'); }
+    if (a.bg_color || a.text_color || a.accent_color || a.custom_css || a.pad_top !== '' || a.pad_bottom !== '') p.push('<span class="fa-pill p-deposit">Custom style</span>');
+    return p.join(' ');
+  }
+  function drawSettings(v) {
+    var menuCard = '<section class="fa-card fa-set-main"><h2>Main settings</h2>' +
+      '<div class="fa-set-row"><div><b>Menu position</b><p class="fa-hint">Where the DJ Admin menu sits on computers. On phones it\'s always along the top.</p></div><div class="fa-seg">' +
+        '<label><input type="radio" name="fa-menupos" value="left"' + (B.menu !== 'top' ? ' checked' : '') + '><span><i class="fa-mi-left"></i>Left side</span></label>' +
+        '<label><input type="radio" name="fa-menupos" value="top"' + (B.menu === 'top' ? ' checked' : '') + '><span><i class="fa-mi-top"></i>Top</span></label></div></div>' +
+      '<div class="fa-set-row"><div><b>WordPress</b><p class="fa-hint">The full WordPress dashboard — plugins, updates, users, WooCommerce and everything else.</p></div><div class="fa-set-btns"><a class="fa-btn red" href="' + esc(B.wp) + '">Open WordPress dashboard ↗</a>' +
+        (SITE.available ? '<a class="fa-btn ghost" href="' + esc(SITE.links.customize) + '">Customizer</a><a class="fa-btn ghost" href="' + esc(SITE.links.elementor) + '">Elementor pages</a>' : '') + '</div></div>' +
+      (SITE.available ? '<form class="fa-set-gen" id="fa-gen" novalidate><div class="fa-set-row fa-set-row-col"><div><b>Contact details &amp; social links</b><p class="fa-hint">Used in the header, footer, Visit or call and the Contact page.</p></div><div class="fa-w-grid">' +
+        SITE.general.map(function (g) { return fieldHTML(g, g.value, 'data-g="' + g.key + '"'); }).join('') + '</div><div class="fa-w-actions"><button class="fa-btn red" type="submit">Save contact details</button></div></div></form>' : '') +
+      '</section>';
+    var widgets;
+    if (!SITE.available) widgets = '<section class="fa-card"><h2>Website widgets</h2><p>' + esc(SITE.message || 'Website widgets need the DJ Payne Live theme.') + '</p></section>';
+    else widgets = '<section class="fa-w-wrap"><div class="fa-w-head"><div><h2>Website widgets <small>A–Z</small></h2><p class="fa-hint">Every section of the website. Open one to change its content, or its Advanced settings (show/hide, phones, spacing, colours, custom CSS).</p></div><input class="fa-in" data-f="wq" placeholder="Find a widget…" value="' + esc(view.wq || '') + '"></div><div class="fa-w-list-all">' +
+      SITE.sections.map(function (sec) { return widgetHTML(sec); }).join('') + '</div></section>';
+    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + menuCard + widgets;
+    filterW(v);
+    bindSettings(v);
+  }
+  function widgetHTML(sec) {
+    var on = openW === sec.key;
+    return '<div class="fa-w' + (on ? ' open' : '') + '" data-sec="' + sec.key + '"><button type="button" class="fa-w-hd" data-act="toggle" aria-expanded="' + on + '"><span class="fa-w-t"><b>' + esc(sec.title) + '</b>' + (sec.desc ? '<small>' + esc(sec.desc) + '</small>' : '') + '</span><span class="fa-w-p">' + advPills(sec) + '</span><i class="fa-w-chev" aria-hidden="true"></i></button>' +
+      (on ? '<div class="fa-w-bd">' + widgetBody(sec) + '</div>' : '') + '</div>';
+  }
+  function widgetBody(sec) {
+    var pg = '', vals = sec.values;
+    if (sec.key === 'page_hero') {
+      var keys = Object.keys(sec.pages); var cur = wPage[sec.key] && sec.pages[wPage[sec.key]] ? wPage[sec.key] : keys[0]; wPage[sec.key] = cur;
+      vals = sec.pages[cur].values;
+      pg = '<div class="fa-w-pages"><span class="fa-lbl">Page</span>' + keys.map(function (k) { return '<button type="button" class="fa-chip' + (k === cur ? ' on' : '') + '" data-page="' + k + '">' + esc(sec.pages[k].label) + '</button>'; }).join('') + '<a class="fa-link" href="' + esc(sec.pages[cur].url) + '" target="_blank" rel="noopener">View page ↗</a></div>' +
+        (sec.pages[cur].elementor ? '<div class="fa-warn">This page is built with Elementor — its banner is edited in Elementor. Changes here apply when the page uses the theme layout.</div>' : '');
+    }
+    return pg + '<div class="fa-seg fa-w-tabs"><button type="button" data-wt="content" class="' + (wTab === 'content' ? 'on' : '') + '">Content</button><button type="button" data-wt="advanced" class="' + (wTab === 'advanced' ? 'on' : '') + '">Advanced</button></div>' +
+      '<form class="fa-w-form" novalidate><div data-pane="content"' + (wTab === 'content' ? '' : ' hidden') + '>' + contentHTML(sec, vals) + '</div><div data-pane="advanced"' + (wTab === 'advanced' ? '' : ' hidden') + '>' + advHTML(sec) + '</div>' +
+      '<div class="fa-w-actions"><button type="submit" class="fa-btn red">Save ' + esc(sec.title) + '</button><button type="button" class="fa-btn ghost" data-act="wreset">Reset to original</button><span class="fa-dirty">Unsaved changes</span></div></form>';
+  }
+  function fval(el) { return el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value; }
+  function collectW(w) {
+    var vals = {}, adv = {};
+    $$('[data-k]', w).forEach(function (el) { if (!el.closest('[data-item]')) vals[el.dataset.k] = fval(el); });
+    $$('[data-list]', w).forEach(function (l) { vals[l.dataset.list] = $$('[data-item]', l).map(function (it) { var o = {}; $$('[data-sk]', it).forEach(function (el) { o[el.dataset.sk] = fval(el); }); return o; }); });
+    $$('[data-a]', w).forEach(function (el) { adv[el.dataset.a] = fval(el); });
+    return { values: vals, adv: adv };
+  }
+  function findSec(k) { return SITE.sections.filter(function (x) { return x.key === k; })[0]; }
+  function filterW(v) { var q = (view.wq || '').toLowerCase(); $$('.fa-w', v).forEach(function (w) { var s = findSec(w.dataset.sec); w.hidden = !!q && (s.title + ' ' + s.desc).toLowerCase().indexOf(q) < 0; }); }
+  function renumber(list) { $$('[data-item]', list).forEach(function (it, i) { var b = it.querySelector('.fa-w-item-hd b'); b.textContent = b.textContent.replace(/\d+$/, i + 1); }); var add = list.querySelector('[data-act=additem]'); add.hidden = $$('[data-item]', list).length >= +list.dataset.max; }
+  function redrawW(v, key, keepScroll) {
+    var old = v.querySelector('.fa-w[data-sec="' + key + '"]'); if (!old) return;
+    var w = document.createElement('div'); w.innerHTML = widgetHTML(findSec(key)); old.replaceWith(w.firstChild);
+  }
+  function bindSettings(v) {
+    var gen = $('#fa-gen', v);
+    if (gen) gen.addEventListener('submit', function (e) {
+      e.preventDefault(); var out = {}; $$('[data-g]', gen).forEach(function (el) { out[el.dataset.g] = el.value; });
+      var b = $('[type=submit]', gen); b.disabled = true; b.textContent = 'Saving…';
+      api('site-general', 'POST', { values: out }).then(function (r) { SITE = r.site; toast('Contact details saved — live on the site'); }).catch(fail).then(function () { b.disabled = false; b.textContent = 'Save contact details'; });
+    });
+    v.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.name === 'fa-menupos') return setMenu(t.value);
+      if (t.dataset.pick !== undefined) { var tx = t.parentNode.querySelector('[data-t=color]'); tx.value = t.value; markW(t); return; }
+      if (t.dataset.upload !== undefined && t.files && t.files[0]) {
+        var box = t.closest('.fa-w-img'), inp = box.querySelector('input.fa-in'), th = box.querySelector('.fa-w-thumb'), lb = t.closest('label');
+        var fd = new FormData(); fd.append('file', t.files[0]); lb.classList.add('busy'); th.textContent = 'Uploading…';
+        api('upload', 'POST', fd, true).then(function (r) { inp.value = r.url; th.textContent = ''; th.style.backgroundImage = 'url(' + r.url + ')'; markW(inp); toast('Photo uploaded — remember to save'); })
+          .catch(function (er) { th.textContent = ''; fail(er); }).then(function () { lb.classList.remove('busy'); t.value = ''; });
+        return;
+      }
+      if (t.closest('.fa-w-form')) markW(t);
+    });
+    v.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.dataset.f === 'wq') { view.wq = t.value; filterW(v); return; }
+      if (t.dataset.t === 'image') { var th = t.closest('.fa-w-img').querySelector('.fa-w-thumb'); th.style.backgroundImage = t.value ? 'url(' + t.value + ')' : ''; th.textContent = t.value ? '' : 'No photo'; }
+      if (t.dataset.t === 'color' && /^#[0-9a-f]{6}$/i.test(t.value)) t.parentNode.querySelector('[data-pick]').value = t.value;
+      if (t.closest('.fa-w-form')) markW(t);
+    });
+    v.addEventListener('click', function (e) {
+      var t = e.target, w = t.closest('.fa-w');
+      var tg = t.closest('[data-act=toggle]');
+      if (tg) {
+        if (dirty.site && !confirm('You have unsaved changes in ' + findSec(openW).title + '. Close without saving?')) return;
+        dirty.site = false; var k = w.dataset.sec, prev = openW; openW = openW === k ? '' : k; wTab = 'content';
+        if (prev) redrawW(v, prev); redrawW(v, k);
+        if (openW) { var nw = v.querySelector('.fa-w[data-sec="' + k + '"]'); nw.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+        return;
+      }
+      if (!w) return;
+      var sec = findSec(w.dataset.sec);
+      var wt = t.closest('[data-wt]');
+      if (wt) { wTab = wt.dataset.wt; $$('[data-wt]', w).forEach(function (b) { b.classList.toggle('on', b === wt); }); $$('[data-pane]', w).forEach(function (p) { p.hidden = p.dataset.pane !== wTab; }); return; }
+      var pg = t.closest('[data-page]');
+      if (pg) { if (dirty.site && !confirm('Switch page without saving?')) return; dirty.site = false; wPage[sec.key] = pg.dataset.page; redrawW(v, sec.key); return; }
+      if (t.closest('[data-act=clrcolor]')) { var c = t.closest('.fa-color'); c.querySelector('[data-t=color]').value = ''; markW(t); return; }
+      if (t.closest('[data-act=additem]')) {
+        var list = t.closest('[data-list]'), fd = sec.fields.filter(function (x) { return x.key === list.dataset.list; })[0];
+        var n = $$('[data-item]', list).length; if (n >= fd.max) return;
+        var tmp = document.createElement('div'); tmp.innerHTML = listItemHTML(fd, {}, n); var it = tmp.firstChild; list.querySelector('.fa-w-items').appendChild(it); renumber(list); markW(list);
+        var first = it.querySelector('input,textarea,select'); if (first) first.focus(); return;
+      }
+      var item = t.closest('[data-item]');
+      if (item && t.closest('[data-act=rmitem]')) { var l = item.closest('[data-list]'); item.remove(); renumber(l); markW(l); return; }
+      if (item && t.closest('[data-act=up]') && item.previousElementSibling) { item.parentNode.insertBefore(item, item.previousElementSibling); renumber(item.closest('[data-list]')); markW(item); return; }
+      if (item && t.closest('[data-act=down]') && item.nextElementSibling) { item.parentNode.insertBefore(item.nextElementSibling, item); renumber(item.closest('[data-list]')); markW(item); return; }
+      if (t.closest('[data-act=wreset]')) {
+        if (!confirm('Put ' + sec.title + (sec.key === 'page_hero' ? ' (' + sec.pages[wPage.page_hero].label + ')' : '') + ' back to its original content and style?')) return;
+        api('site/' + sec.key + '/reset', 'POST', { page: wPage[sec.key] || '' }).then(function (r) { SITE = r.site; dirty.site = false; redrawW(v, sec.key); toast(sec.title + ' reset'); }).catch(fail);
+      }
+    });
+    v.addEventListener('submit', function (e) {
+      var form = e.target.closest('.fa-w-form'); if (!form) return; e.preventDefault();
+      var w = form.closest('.fa-w'), sec = findSec(w.dataset.sec), d = collectW(w), b = $('[type=submit]', form), lbl = b.textContent;
+      d.page = wPage[sec.key] || ''; b.disabled = true; b.textContent = 'Saving…';
+      api('site/' + sec.key, 'POST', d).then(function (r) { SITE = r.site; dirty.site = false; redrawW(v, sec.key); toast(sec.title + ' saved — live on the site'); })
+        .catch(function (er) { b.disabled = false; b.textContent = lbl; fail(er); });
+    });
+  }
+  function markW(el) { var f = el.closest('.fa-w-form'); if (f) { f.classList.add('is-dirty'); dirty.site = true; } }
 
   /* =================== FAQ =================== */
   function renderFaq() {

@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.8.2');
+define('DJL_VER', '1.9.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -37,6 +37,7 @@ function djl_book_url($args = []) {
 require_once __DIR__ . '/inc/sections.php';
 require_once __DIR__ . '/inc/customizer.php';
 require_once __DIR__ . '/inc/elementor.php';
+require_once __DIR__ . '/inc/admin-api.php';
 
 /* ---------- setup ---------- */
 add_action('after_setup_theme', function () {
