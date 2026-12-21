@@ -153,6 +153,18 @@
   var ACTS = { addons: addons, change: change, cancel: cancel, songs: songs };
   root.addEventListener('click', function (e) {
     var b = e.target.closest('.acc-act'); if (!b) return;
+    if (b.dataset.act === 'delete') { delInv(b); return; }
     var bk = A.bk[b.dataset.id]; if (bk && ACTS[b.dataset.act]) ACTS[b.dataset.act](bk);
   });
 })();
+
+/* 1.9.1: delete an unpaid or fully paid invoice */
+function delInv(b) {
+  var paid = b.dataset.paid === '1';
+  if (!confirm(paid ? 'Remove this paid invoice from your list? Your receipt stays in your email.' : 'Cancel this booking and delete the invoice? This can\'t be undone.')) return;
+  b.disabled = true;
+  fetch(window.DJP_ACC.rest + 'booking/' + b.dataset.id + '/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': window.DJP_ACC.nonce }, credentials: 'same-origin', body: '{}' })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (r) { if (!r.ok) { b.disabled = false; alert((r.j && r.j.message) || 'Could not delete — please try again.'); return; } try { sessionStorage.setItem('djp_acc_msg', r.j.message); } catch (e) {} location.hash = 'bookings'; location.reload(); })
+    .catch(function () { b.disabled = false; alert('Network problem — please try again.'); });
+}

@@ -73,3 +73,8 @@ body.djp-inv-body{margin:0;background:radial-gradient(1200px 500px at 50% -10%,#
 }
 .inv-num,.inv-pay h2,.inv-word{font-weight:400;text-transform:uppercase;letter-spacing:.02em}
 .inv-num{font-size:32px}
+
+.inv-share{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.inv-share .inv-print{text-decoration:none;display:inline-flex;align-items:center}
+.inv-share .inv-dl{background:var(--red,#e31b23);border-color:var(--red,#e31b23);color:#fff}
+@media (max-width:640px){.inv-top{flex-direction:column;align-items:stretch;gap:12px;padding:16px 14px}.inv-share{justify-content:stretch}.inv-share .inv-print{flex:1 1 30%;justify-content:center;padding:10px 8px}}

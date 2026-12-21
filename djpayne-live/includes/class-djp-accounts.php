@@ -137,7 +137,7 @@ class DJP_Accounts {
 	public static function bookings_for($uid) {
 		$ids = get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any', 'meta_key' => '_djp_user', 'meta_value' => (int) $uid]);
 		$out = [];
-		foreach ($ids as $id) { $b = DJP_Bookings::get($id); if ($b) $out[] = $b; }
+		foreach ($ids as $id) { if (get_post_meta($id, '_djp_cust_hidden', true)) continue; $b = DJP_Bookings::get($id); if ($b) $out[] = $b; }
 		usort($out, function ($a, $b) { return strcmp($b['event']['date'] ?? '', $a['event']['date'] ?? ''); });
 		return $out;
 	}
@@ -155,13 +155,8 @@ class DJP_Accounts {
 	}
 
 	/** Count a failed login for this IP (only failures count toward the limit). */
-	private static function login_failed() {
-		$k = 'djp_login_' . md5(preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? ''));
-		set_transient($k, (int) get_transient($k) + 1, 15 * MINUTE_IN_SECONDS);
-	}
-	private static function login_blocked() {
-		return (int) get_transient('djp_login_' . md5(preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? ''))) >= 10;
-	}
+	private static function login_failed($who = '') { DJP_Security::login_failed($who); }
+	private static function login_blocked() { return DJP_Security::login_blocked(); }
 
 	private static function limited($what, $max = 10) {
 		$ip = preg_replace('/[^0-9a-f:.]/i', '', $_SERVER['REMOTE_ADDR'] ?? '');
@@ -184,7 +179,8 @@ class DJP_Accounts {
 		$pass = (string) ($p['password'] ?? '');
 		if ($login === '' || $pass === '') return new WP_Error('djp_login', 'Enter your email and password.', ['status' => 422]);
 		$user = wp_signon(['user_login' => $login, 'user_password' => $pass, 'remember' => !empty($p['remember'])], is_ssl());
-		if (is_wp_error($user)) self::login_failed();
+		if (is_wp_error($user) && $user->get_error_code() === 'djp_locked') return new WP_Error('djp_rate', 'Too many attempts — please wait a few minutes and try again.', ['status' => 429]);
+		if (is_wp_error($user)) self::login_failed($login);
 		if (is_wp_error($user)) return new WP_Error('djp_login', 'That email and password don\'t match. Try again or reset your password.', ['status' => 401]);
 		wp_set_current_user($user->ID);
 		return ['ok' => true, 'redirect' => self::safe_redirect($p['redirect'] ?? '', $user), 'name' => $user->first_name ?: $user->display_name];
@@ -204,6 +200,7 @@ class DJP_Accounts {
 		if (strlen(preg_replace('/\D/', '', $phone)) < 7) $fields['phone'] = 'A valid phone number is required.';
 		if (strlen((string) ($p['password'] ?? '')) < 8) $fields['password'] = 'Choose a password with at least 8 characters.';
 		if ($fields) return new WP_Error('djp_invalid', reset($fields), ['status' => 422, 'fields' => $fields]);
+		if (DJP_Security::spam('sign-up', $first . ' ' . $last, $email)) return new WP_Error('djp_spam', 'Sorry, we couldn\'t create that account. Please call us if you need help.', ['status' => 400]);
 		$uid = self::create_customer($first, $last, $email, $phone, (string) $p['password']);
 		if (is_wp_error($uid)) return new WP_Error($uid->get_error_code(), $uid->get_error_message(), ['status' => 422]);
 		self::log_in($uid, true);
@@ -326,14 +323,16 @@ class DJP_Accounts {
 		$btn = [];
 		$locked = DJP_Portal::locked($b);
 		if (!$locked) {
-			if ($P['addons']) $btn[] = '<button type="button" class="acc-act" data-act="addons" data-id="' . (int) $b['id'] . '"><i>＋</i>Add extras or hours</button>';
+			if ($P['addons'] && (float) $b['balance'] > 0.004) $btn[] = '<button type="button" class="acc-act" data-act="addons" data-id="' . (int) $b['id'] . '"><i>＋</i>Add a service, extras or hours</button>';
 			if ($P['changes'] && !DJP_Portal::open_request($b, 'change')) $btn[] = '<button type="button" class="acc-act" data-act="change" data-id="' . (int) $b['id'] . '"><i>✎</i>Change date or time</button>';
 		}
 		if ($P['songs'] && DJP_Portal::songs_open($b)) $btn[] = '<button type="button" class="acc-act" data-act="songs" data-id="' . (int) $b['id'] . '"><i>♫</i>' . ($n ? 'Your song list <em>' . $n . '/3</em>' : 'Add your song list') . '</button>';
 		if (!$locked && $P['cancel'] && !DJP_Portal::open_request($b, 'cancel')) $btn[] = '<button type="button" class="acc-act ghost" data-act="cancel" data-id="' . (int) $b['id'] . '">Need to cancel?</button>';
+		if (DJP_Bookings::can_delete($b)) $btn[] = '<button type="button" class="acc-act ghost acc-del" data-act="delete" data-id="' . (int) $b['id'] . '" data-paid="' . ((float) $b['paid'] > 0 ? 1 : 0) . '"><i>🗑</i>Delete invoice</button>';
 		$note = '';
+		if (!DJP_Bookings::can_delete($b) && $b['status'] !== 'cancelled') $note .= '<p class="acc-lock acc-delnote">' . esc_html(DJP_Bookings::delete_block_reason($b)) . '</p>';
 		$left = DJP_Portal::days_left($b);
-		if ($locked && $b['status'] !== 'cancelled' && $left !== null && $left >= 0 && ($P['addons'] || $P['changes'] || $P['cancel'])) $note = '<p class="acc-lock">Online changes are closed this close to your event — call <a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', DJP_Settings::get('business_phone'))) . '">' . esc_html(DJP_Settings::get('business_phone')) . '</a> and we\'ll help.</p>';
+		if ($locked && $b['status'] !== 'cancelled' && $left !== null && $left >= 0 && ($P['addons'] || $P['changes'] || $P['cancel'])) $note .= '<p class="acc-lock">Online changes are closed this close to your event — call <a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', DJP_Settings::get('business_phone'))) . '">' . esc_html(DJP_Settings::get('business_phone')) . '</a> and we\'ll help.</p>';
 		if (!$h && !$btn && !$note) return '';
 		return '<div class="acc-bk-x">' . $h . $note . ($btn ? '<button type="button" class="acc-manage" aria-expanded="false"><span>Manage booking</span><small>' . count($btn) . ' options</small><i aria-hidden="true"></i></button><div class="acc-acts">' . implode('', $btn) . '</div>' : '') . '</div>';
 	}

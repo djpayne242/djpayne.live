@@ -145,6 +145,15 @@ class DJP_Bookings {
 		return ['unpaid' => 'Awaiting payment', 'deposit' => 'Deposit paid', 'paid' => 'Paid in full', 'cancelled' => 'Cancelled'][$s] ?? ucfirst($s);
 	}
 
+	/** An invoice can be deleted when nothing has been paid, or when it is paid in full — never while partly paid. */
+	public static function can_delete($b) {
+		$paid = (float) ($b['paid'] ?? 0);
+		return $paid <= 0.004 || (float) $b['balance'] <= 0.004;
+	}
+	public static function delete_block_reason($b) {
+		return self::can_delete($b) ? '' : 'This invoice has a payment of ' . djp_money($b['paid']) . ' — it can be deleted once it is paid in full.';
+	}
+
 	public static function invoice_url($d) {
 		return home_url('/invoice/' . $d['key'] . '/');
 	}

@@ -18,22 +18,16 @@ class DJP_Emails {
 	public static function on_payment($id, $amount, $method, $was) {
 		$b = DJP_Bookings::get($id);
 		if (!$b) return;
-		$subject = sprintf('Payment received — %s', $b['number']);
-		$intro = sprintf('We received your payment of <strong>%s</strong>. %s', esc_html(djp_money($amount)),
-			$b['status'] === 'paid' ? 'Your invoice is now <strong>paid in full</strong> and your date is locked in.' : sprintf('Your date is secured. Remaining balance: <strong>%s</strong>.', esc_html(djp_money($b['balance']))));
-		self::mail($b['client']['email'], $subject, self::wrap($b, $intro, 'View receipt'));
+		$v = DJP_Messages::vars($b, ['amount' => djp_money($amount), 'paid_line' => $b['status'] === 'paid' ? 'Your invoice is now paid in full and your date is locked in.' : 'Your date is secured. Remaining balance: ' . djp_money($b['balance']) . '.']);
+		self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::get('pay_subject'), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::get('pay_body'), $v), DJP_Messages::fill(DJP_Messages::get('pay_btn'), $v)));
 		self::notify_dj($id, sprintf('Payment %s (%s)', djp_money($amount), $method));
 	}
 
 	public static function send_invoice($id) {
 		$b = DJP_Bookings::get($id);
 		if (!$b) return false;
-		$s = DJP_Settings::all();
-		$first = esc_html($b['client']['first'] ?? '');
-		$intro = sprintf('Hi %s,<br><br>Thank you for choosing %s! Your invoice <strong>%s</strong> for <strong>%s</strong> is ready. ', $first, esc_html($s['business_name']), esc_html($b['number']), esc_html(djp_money($b['quote']['total'])));
-		if ($b['quote']['deposit'] < $b['quote']['total']) $intro .= sprintf('Pay a <strong>%s deposit</strong> by credit card to lock in your date, or pay in full.', esc_html(djp_money($b['quote']['deposit'])));
-		else $intro .= 'You can pay securely by credit card using the button below.';
-		$ok = self::mail($b['client']['email'], sprintf('Your invoice %s from %s', $b['number'], $s['business_name']), self::wrap($b, $intro, 'View & pay invoice'));
+		$v = DJP_Messages::vars($b);
+		$ok = self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::get('inv_subject'), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::get('inv_body'), $v), DJP_Messages::fill(DJP_Messages::get('inv_btn'), $v)));
 		DJP_Bookings::log($id, $ok ? 'Invoice emailed to ' . $b['client']['email'] : 'Invoice email could not be sent');
 		return $ok;
 	}
@@ -47,8 +41,8 @@ class DJP_Emails {
 			esc_html($what), esc_html($b['client']['first']), esc_html($b['client']['last']), esc_html($b['client']['email']), esc_html($b['client']['phone']),
 			esc_html($e['type'] ?? ''), esc_html($e['date'] ?? ''), esc_html($e['start'] ?? ''), esc_html($e['end'] ?? ''), esc_html($e['guests'] ?? '—'),
 			esc_html(trim(($e['venue'] ?? '') . ' ' . ($e['address'] ?? '') . ' ' . ($e['city'] ?? ''))));
-		$link = admin_url('admin.php?page=djp-bookings&view=' . $id);
-		self::mail($to, sprintf('[%s] %s — %s', $b['number'], $what, djp_money($b['quote']['total'])), self::wrap($b, $intro, 'Open in dashboard', $link));
+		$link = class_exists('DJP_FrontAdmin') ? DJP_FrontAdmin::url() . '#bookings' : admin_url('admin.php?page=djp-bookings&view=' . $id);
+		self::mail($to, DJP_Messages::fill(DJP_Messages::get('alert_subject'), DJP_Messages::vars($b, ['what' => $what])), self::wrap($b, $intro, 'Open in DJ Admin', $link));
 	}
 
 	public static function mail($to, $subject, $html) {

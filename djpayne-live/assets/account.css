@@ -282,3 +282,6 @@ html[data-theme=light] .acc-modal .acc-form input,html[data-theme=light] .acc-mo
 .acc-reqs-old summary:hover{color:var(--a-ink)}
 .acc-reqs-old[open]{display:grid;gap:10px}
 @media (max-width:640px){.acc-stats.has-next{display:none}}
+/* 1.9.1 delete invoice */
+.acc-act.acc-del{color:#ff8a8d}
+.acc-delnote{font-size:13px}

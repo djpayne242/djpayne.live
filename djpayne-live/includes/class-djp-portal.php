@@ -87,7 +87,7 @@ class DJP_Portal {
 	/* ===================== REST ===================== */
 	public static function routes() {
 		$cust = 'is_user_logged_in';
-		foreach (['addons' => 'addons', 'request' => 'request', 'songs' => 'songs'] as $path => $cb) {
+		foreach (['addons' => 'addons', 'request' => 'request', 'songs' => 'songs', 'delete' => 'delete'] as $path => $cb) {
 			register_rest_route('djp/v1', '/account/booking/(?P<id>\d+)/' . $path, ['methods' => 'POST', 'callback' => [__CLASS__, $cb], 'permission_callback' => $cust]);
 		}
 		register_rest_route('djp/v1', '/admin/booking/(?P<id>\d+)/request', ['methods' => 'POST', 'callback' => [__CLASS__, 'decide'], 'permission_callback' => function () { return djp_is_staff(); }]);
@@ -110,10 +110,28 @@ class DJP_Portal {
 	}
 
 	/** Add services/add-ons or hours. preview=1 returns the new price without saving. */
+	/** Customer deletes an invoice: no payment → cancelled + removed from their list; paid in full → removed from their list. */
+	public static function delete(WP_REST_Request $r) {
+		$b = self::mine($r); if (is_wp_error($b)) return $b;
+		if (!DJP_Bookings::can_delete($b)) return self::err(DJP_Bookings::delete_block_reason($b), 403);
+		$id = (int) $b['id'];
+		if ((float) $b['paid'] <= 0.004) {
+			if ($b['status'] !== 'cancelled') { DJP_Bookings::set_status($id, 'cancelled'); DJP_Emails::notify_dj($id, 'Customer cancelled & deleted an unpaid invoice'); }
+			DJP_Bookings::log($id, 'Customer deleted this unpaid invoice from their account');
+			$msg = 'Invoice ' . $b['number'] . ' was cancelled and deleted.';
+		} else {
+			DJP_Bookings::log($id, 'Customer removed this paid invoice from their account (kept in your records)');
+			$msg = 'Invoice ' . $b['number'] . ' was removed from your list. Your receipt is still in your email.';
+		}
+		update_post_meta($id, '_djp_cust_hidden', 1);
+		return ['ok' => true, 'message' => $msg];
+	}
+
 	public static function addons(WP_REST_Request $r) {
 		$b = self::mine($r); if (is_wp_error($b)) return $b;
 		if (!self::perms()['addons']) return self::err('Adding to bookings online is switched off — please call us.', 403);
 		if (self::locked($b)) return self::err(self::lock_msg($b), 403);
+		if ((float) $b['balance'] <= 0.004 && (float) $b['paid'] > 0) return self::err('This invoice is paid in full — please call us to add more to it.', 403);
 		$p = $r->get_json_params();
 		$cat = [];
 		foreach (DJP_Catalog::items() as $c) $cat[(int) $c['id']] = $c;

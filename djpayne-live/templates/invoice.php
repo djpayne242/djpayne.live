@@ -23,8 +23,22 @@ $justPaid = !empty($_GET['paid']);
 <body class="djp-inv-body">
 <div class="inv-top no-print">
 	<a class="inv-back" href="<?php echo esc_url(home_url('/')); ?>">← <?php echo esc_html($s['business_name']); ?></a>
-	<button type="button" class="inv-print" onclick="window.print()">Print / Save PDF</button>
+	<?php
+	$djp_link = DJP_Bookings::invoice_url($b);
+	$djp_txt = DJP_Messages::fill('{business} invoice {number} for {total}: {link}', DJP_Messages::vars($b));
+	?>
+	<div class="inv-share">
+		<button type="button" class="inv-print" data-share>Share</button>
+		<a class="inv-print" href="https://wa.me/?text=<?php echo rawurlencode($djp_txt); ?>" target="_blank" rel="noopener">WhatsApp</a>
+		<a class="inv-print" href="sms:?&amp;body=<?php echo rawurlencode($djp_txt); ?>">Text</a>
+		<a class="inv-print" href="mailto:?subject=<?php echo rawurlencode('Invoice ' . $b['number'] . ' — ' . $s['business_name']); ?>&amp;body=<?php echo rawurlencode($djp_txt); ?>">Email</a>
+		<button type="button" class="inv-print inv-dl" onclick="window.print()">Download PDF</button>
+	</div>
 </div>
+<script>
+(function(){var b=document.querySelector('[data-share]');if(b)b.addEventListener('click',function(){var d={title:<?php echo wp_json_encode('Invoice ' . $b['number']); ?>,text:<?php echo wp_json_encode($djp_txt); ?>,url:<?php echo wp_json_encode($djp_link); ?>};if(navigator.share){navigator.share(d).catch(function(){});}else if(navigator.clipboard){navigator.clipboard.writeText(d.url).then(function(){b.textContent='Link copied';setTimeout(function(){b.textContent='Share';},2000);});}else{prompt('Copy this link:',d.url);}});
+<?php if (!empty($_GET['print'])) : ?>window.addEventListener('load',function(){setTimeout(function(){window.print();},400);});<?php endif; ?>})();
+</script>
 
 <?php if ($justPaid && $status !== 'unpaid') : ?>
 	<div class="inv-banner ok no-print"><strong>Payment received — thank you!</strong> A receipt has been emailed to <?php echo esc_html($c['email']); ?>. <?php echo $status === 'paid' ? 'Your invoice is paid in full.' : 'Your date is secured.'; ?></div>

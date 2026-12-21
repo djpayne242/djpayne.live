@@ -74,6 +74,7 @@ class DJP_FrontAdmin {
 		$sr('customers', 'GET', 'customers');
 		$sr('customer/(?P<id>\d+)/reset', 'POST', 'customer_reset');
 		$sr('prefs', 'POST', 'prefs');
+		$sr('booking/(?P<id>\d+)/sent', 'POST', 'booking_sent');
 		$r = function ($path, $methods, $cb) use ($perm) { register_rest_route('djp/v1', '/admin/' . $path, ['methods' => $methods, 'callback' => [__CLASS__, $cb], 'permission_callback' => $perm]); };
 		// Admins only
 		$r('team', 'GET', 'team');
@@ -94,11 +95,79 @@ class DJP_FrontAdmin {
 		$r('invoice', 'POST', 'invoice_save');
 		$r('invoice/(?P<id>\d+)', 'POST', 'invoice_save');
 		$r('booking/(?P<id>\d+)/email', 'POST', 'booking_email');
+		$r('booking/(?P<id>\d+)/delete', 'POST', 'booking_delete');
 		// Settings → website widgets (theme sections)
 		$r('site', 'GET', 'site');
 		$r('site-general', 'POST', 'site_general');
 		$r('site/(?P<sec>[a-z_]+)', 'POST', 'site_save');
 		$r('site/(?P<sec>[a-z_]+)/reset', 'POST', 'site_reset');
+		// SSL & security, SEO
+		$r('security', 'GET', 'security');
+		$r('security', 'POST', 'security_save');
+		$r('security/recheck', 'POST', 'security_recheck');
+		$r('security/block', 'POST', 'security_block');
+		$r('security/clear-log', 'POST', 'security_clear');
+		$r('seo', 'GET', 'seo');
+		$r('seo', 'POST', 'seo_save');
+		$r('messages', 'GET', 'messages');
+		$r('messages', 'POST', 'messages_save');
+		$r('messages/test', 'POST', 'messages_test');
+	}
+
+	/* ---------- Emails & texts ---------- */
+	public static function messages() { return DJP_Messages::state(); }
+	public static function messages_save(WP_REST_Request $req) { DJP_Messages::save((array) $req->get_param('settings')); return DJP_Messages::state(); }
+	public static function messages_test(WP_REST_Request $req) {
+		$r = DJP_Messages::test(sanitize_email((string) $req->get_param('to')));
+		if (is_wp_error($r)) return self::err($r->get_error_message(), 500);
+		return $r;
+	}
+	/** Admin deletes an invoice (no payment, or paid in full). */
+	public static function booking_delete(WP_REST_Request $req) {
+		$b = DJP_Bookings::get((int) $req['id']);
+		if (!$b) return self::err('Not found.', 404);
+		if (!DJP_Bookings::can_delete($b)) return self::err(DJP_Bookings::delete_block_reason($b), 403);
+		DJP_Bookings::log($b['id'], 'Invoice deleted by ' . wp_get_current_user()->display_name);
+		wp_trash_post($b['id']);
+		do_action('litespeed_purge_all');
+		return ['ok' => true, 'message' => 'Invoice ' . $b['number'] . ' deleted.'];
+	}
+
+	/** Note in the booking history that the invoice went out by text / WhatsApp / share / download. */
+	public static function booking_sent(WP_REST_Request $req) {
+		$b = DJP_Bookings::get((int) $req['id']);
+		if (!$b) return self::err('Not found.', 404);
+		$via = ['sms' => 'text message', 'wa' => 'WhatsApp', 'share' => 'share', 'pdf' => 'PDF download', 'remind_sms' => 'text reminder', 'remind_wa' => 'WhatsApp reminder'][sanitize_key((string) $req->get_param('via'))] ?? '';
+		if ($via) DJP_Bookings::log($b['id'], 'Invoice sent by ' . $via . ' (by ' . wp_get_current_user()->display_name . ')');
+		return ['ok' => true];
+	}
+
+	/* ---------- SSL & security ---------- */
+	public static function security() { return DJP_Security::state(); }
+	public static function security_save(WP_REST_Request $req) {
+		$want = (array) $req->get_param('settings');
+		$saved = DJP_Security::save($want);
+		$out = DJP_Security::state();
+		if (!empty($want['force_https']) && empty($saved['force_https'])) $out['notice'] = 'HTTPS-only was not turned on because the site can\'t be reached over HTTPS yet — get the certificate working first.';
+		return $out;
+	}
+	public static function security_recheck() { DJP_Security::cert(true); return DJP_Security::state(); }
+	public static function security_block(WP_REST_Request $req) {
+		$ip = DJP_Security::clean_ip((string) $req->get_param('ip'));
+		if (!$ip) return self::err('That is not a valid IP address.');
+		if ($ip === DJP_Security::ip()) return self::err('That is your own IP address — blocking it would lock you out.');
+		$list = DJP_Security::blocked_ips();
+		if ($req->get_param('unblock')) $list = array_values(array_diff($list, [$ip])); elseif (!in_array($ip, $list, true)) $list[] = $ip;
+		DJP_Security::save(['blocked_ips' => implode("\n", $list)]);
+		return DJP_Security::state();
+	}
+	public static function security_clear() { delete_option(DJP_Security::LOG); return DJP_Security::state(); }
+
+	/* ---------- SEO ---------- */
+	public static function seo() { return DJP_SEO::state(); }
+	public static function seo_save(WP_REST_Request $req) {
+		DJP_SEO::save((array) $req->get_param('settings'), (array) $req->get_param('pages'));
+		return DJP_SEO::state();
 	}
 
 	/* ---------- preferences (menu position) ---------- */
@@ -254,6 +323,8 @@ class DJP_FrontAdmin {
 			'songs' => (array) ($b['songs'] ?? []),
 			'items' => array_values((array) ($b['items'] ?? [])), 'opts' => (array) ($b['opts'] ?? []),
 			'edit' => djp_is_owner(),
+			'canDelete' => DJP_Bookings::can_delete($b), 'hiddenByCustomer' => (bool) get_post_meta($b['id'], '_djp_cust_hidden', true),
+			'share' => ['sms' => DJP_Messages::text('sms_invoice', $b), 'remind' => DJP_Messages::text('sms_reminder', $b), 'wa' => DJP_Messages::wa_number($b['client']['phone'] ?? ''), 'tel' => preg_replace('/[^\d+]/', '', (string) ($b['client']['phone'] ?? '')), 'pdf' => add_query_arg('print', '1', DJP_Bookings::invoice_url($b))],
 		];
 	}
 
@@ -338,7 +409,7 @@ class DJP_FrontAdmin {
 
 	/* ---------- team (admins only) ---------- */
 	private static function member($u) {
-		return ['id' => $u->ID, 'name' => $u->display_name, 'first' => $u->first_name, 'last' => $u->last_name, 'email' => $u->user_email, 'role' => djp_is_owner($u) ? 'Admin' : 'DJ', 'me' => $u->ID === get_current_user_id(), 'since' => strtotime($u->user_registered)];
+		return ['id' => $u->ID, 'name' => $u->display_name, 'first' => $u->first_name, 'last' => $u->last_name, 'email' => $u->user_email, 'role' => djp_is_owner($u) ? 'Admin' : (get_user_meta($u->ID, 'djp_staff_type', true) === 'host' ? 'Host' : 'DJ'), 'type' => get_user_meta($u->ID, 'djp_staff_type', true) === 'host' ? 'host' : 'dj', 'me' => $u->ID === get_current_user_id(), 'since' => strtotime($u->user_registered)];
 	}
 	public static function team() {
 		$out = [];
@@ -348,21 +419,24 @@ class DJP_FrontAdmin {
 	public static function team_add(WP_REST_Request $req) {
 		$p = $req->get_json_params();
 		$first = sanitize_text_field($p['first'] ?? ''); $last = sanitize_text_field($p['last'] ?? ''); $email = sanitize_email($p['email'] ?? '');
-		if ($first === '') return self::err('Enter the DJ\'s first name.');
+		$type = ($p['type'] ?? '') === 'host' ? 'host' : 'dj'; $who = $type === 'host' ? 'host' : 'DJ';
+		if ($first === '') return self::err('Enter the ' . $who . '\'s first name.');
 		if (!is_email($email)) return self::err('Enter a valid email.');
 		$u = get_user_by('email', $email);
 		if ($u) {
 			if (djp_is_owner($u)) return self::err('That person is already an admin.');
 			$u->set_role(DJP_Accounts::ROLE);
-			$msg = $u->display_name . ' can now use DJ Admin (they log in with their existing password).';
+			update_user_meta($u->ID, 'djp_staff_type', $type);
+			$msg = $u->display_name . ' was added as a ' . $who . ' and can now use DJ Admin (they log in with their existing password).';
 		} else {
-			$base = sanitize_user(strtolower($first . ($last ? '.' . $last : '')), true) ?: 'dj';
+			$base = sanitize_user(strtolower($first . ($last ? '.' . $last : '')), true) ?: $type;
 			$login = $base; $n = 1; while (username_exists($login)) $login = $base . (++$n);
 			$id = wp_insert_user(['user_login' => $login, 'user_email' => $email, 'user_pass' => wp_generate_password(20), 'first_name' => $first, 'last_name' => $last, 'display_name' => trim($first . ' ' . $last), 'role' => DJP_Accounts::ROLE]);
 			if (is_wp_error($id)) return self::err($id->get_error_message());
 			wp_new_user_notification($id, null, 'user'); // email with a link to set their password
+			update_user_meta($id, 'djp_staff_type', $type);
 			$u = get_userdata($id);
-			$msg = 'DJ added — ' . $email . ' was emailed a link to set a password.';
+			$msg = ucfirst($who) . ' added — ' . $email . ' was emailed a link to set a password.';
 		}
 		return ['ok' => true, 'message' => $msg, 'member' => self::member($u)];
 	}
@@ -371,6 +445,7 @@ class DJP_FrontAdmin {
 		if (!$u) return self::err('Not found.', 404);
 		if (djp_is_owner($u)) return self::err('Admins can\'t be removed here — use WordPress → Users.');
 		$u->set_role(DJP_Accounts::customer_role());
+		delete_user_meta($u->ID, 'djp_staff_type');
 		return ['ok' => true];
 	}
 

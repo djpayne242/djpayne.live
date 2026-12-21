@@ -498,8 +498,9 @@ function djl_sec_contact_form($v) {
 			<form class="cform" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
 				<h2><?php echo esc_html($v['form_title']); ?></h2>
 				<?php if ($sent === '1') : ?><p class="note ok">Thank you — your message was sent. We'll be in touch soon.</p>
+				<?php elseif ($sent === 'spam') : ?><p class="note err">Sorry, our spam filter stopped that message. Please remove any links, or call us.</p>
 				<?php elseif ($sent) : ?><p class="note err">Sorry, your message could not be sent. Please check the fields or call us.</p><?php endif; ?>
-				<input type="hidden" name="action" value="djl_contact"><?php wp_nonce_field('djl_contact', '_djl'); ?>
+				<input type="hidden" name="action" value="djl_contact"><input type="hidden" name="_t" value="<?php echo esc_attr(time()); ?>"><?php wp_nonce_field('djl_contact', '_djl'); ?>
 				<div class="f2">
 					<label>Name<input name="name" required autocomplete="name"></label>
 					<label>Phone<input name="phone" type="tel" autocomplete="tel"></label>

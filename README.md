@@ -42,6 +42,25 @@ The header has a **Log in** button (top right, next to Book now; also in the pho
 - **Customers:** My dashboard · My bookings & invoices · My details · Book a DJ · Log out
 - **Admins and DJs:** DJ Admin · My account · Book a DJ · Log out (admins also get WordPress dashboard)
 
+## SSL & security, SEO, emails & texts, hosts (1.9.1)
+
+DJ Admin → **Settings** now has four parts (indented under Settings in the left menu): General & widgets, **SSL & security**, **Emails & texts** and **SEO**.
+
+- **SSL & security**
+  - Security check with a score, plus SSL status (issuer, expiry date, days left; your host's free Let's Encrypt certificate renews by itself). You get an email 14 days before expiry.
+  - Always use HTTPS, HSTS, insecure-link fix, browser security headers.
+  - Firewall for SQL and script injection, folder tricks and secret-file probes; blocks hacking tools.
+  - Hides usernames (public user list, ?author=) and software versions. XML-RPC, the code editor and blog comments are switched off.
+  - Login lockout (customer and WordPress logins), plus optional lockout emails.
+  - Spam filter for the booking, contact and sign-up forms: links, blocked words, robot speed and throwaway emails.
+  - Blocked IP list, and a security log with Block / Unblock buttons.
+- **SEO:** Google title and description for the home page and every page, with a live Google preview; share image for Facebook / WhatsApp / X; Google business info (EntertainmentBusiness: address, phone, hours, prices from your packages, socials); FAQ rich results; sitemap and robots.txt; Google Search Console, Bing and Google Analytics (GA4). Turns itself off if Yoast, Rank Math, AIOSEO or SEOPress is active.
+- **Emails & texts:** edit the invoice email, payment receipt, your booking alert, and the Text / WhatsApp invoice and reminder messages, with tap-to-insert fields and live previews. Set the sender name and address, and send a test email. Emails need an SMTP plugin (e.g. FluentSMTP) on most hosts.
+- **Send invoice:** every booking has Email, Text, WhatsApp, Share and Download PDF; each send is noted in the booking history. The invoice page has Share, WhatsApp, Text, Email and Download PDF for customers.
+- **Delete invoices** (DJ Admin and customer dashboard): allowed when there is **no payment** (unpaid or cancelled) or when it is **paid in full**. Part-paid invoices (deposit) can't be deleted until paid in full. A customer deleting an unpaid invoice cancels it (you get an alert and it stays in DJ Admin); deleting a paid invoice only removes it from their list.
+- **Add a service** to any invoice that isn't fully paid (unpaid or deposit paid): customers use “Add a service, extras or hours” on their dashboard; admins use “＋ Add a service” on the booking.
+- **Team:** Add a DJ or **Add a host**. Hosts have the same DJ Admin access as DJs and show with a 🎤 Host label.
+
 ## DJ Admin menu & Settings (1.9.0)
 
 - **Menu position:** the DJ Admin menu now sits on the **left side** on computers. Switch it to the **top** with the button at the bottom of the menu, or in Settings → Main settings (remembered per user). On phones it's always along the top.

@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.9.0');
+define('DJL_VER', '1.9.1');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -111,6 +111,7 @@ function djl_contact() {
 	$phone = sanitize_text_field(wp_unslash($_POST['phone'] ?? ''));
 	$msg = sanitize_textarea_field(wp_unslash($_POST['message'] ?? ''));
 	if (!$name || !is_email($email) || !$msg) { wp_safe_redirect(add_query_arg('sent', 'err', $back) . '#contact-form'); exit; }
+	if (class_exists('DJP_Security') && DJP_Security::spam('contact form', $name . "\n" . $msg, $email, (int) ($_POST['_t'] ?? 0))) { wp_safe_redirect(add_query_arg('sent', 'spam', $back) . '#contact-form'); exit; }
 	$to = class_exists('DJP_Settings') ? DJP_Settings::get('notify_email') : get_option('admin_email');
 	$ok = wp_mail($to, 'Website message from ' . $name, "Name: $name\nEmail: $email\nPhone: $phone\n\n$msg", ['Reply-To: ' . $name . ' <' . $email . '>']);
 	wp_safe_redirect(add_query_arg('sent', $ok ? '1' : 'mailfail', $back) . '#contact-form');

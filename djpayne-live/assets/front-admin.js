@@ -3,7 +3,7 @@
   'use strict';
   var B = window.DJP_FA, app = document.getElementById('fa-app');
   var S = null; // state from the server
-  var dirty = { form: false, faq: false, site: false };
+  var dirty = { form: false, faq: false, site: false, sec: false, seo: false, msg: false };
   var view = { tab: 'bookings', q: '', kind: '', cat: '', bf: 'upcoming', bq: '', cq: '' };
   var KINDS = { package: 'Package', service: 'Service', addon: 'Add-on' };
 
@@ -47,16 +47,16 @@
 
   /* ---------- tabs ---------- */
   function setTab(t) {
-    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team|settings)$/ : /^(bookings|customers)$/;
+    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team|settings|security|seo|messages)$/ : /^(bookings|customers)$/;
     if (!ok.test(t)) t = 'bookings';
-    if (view.tab === 'settings' && t !== 'settings' && dirty.site) { if (!confirm('You have unsaved changes in Settings. Leave without saving?')) { history.replaceState(null, '', '#settings'); return; } dirty.site = false; }
+    if (t !== view.tab && (dirty.site || dirty.sec || dirty.seo || dirty.msg)) { if (!confirm('You have unsaved changes. Leave without saving?')) { history.replaceState(null, '', '#' + view.tab); return; } dirty.site = dirty.sec = dirty.seo = dirty.msg = false; }
     view.tab = t;
     $$('.fa-tabs a').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === t); });
     render();
   }
   window.addEventListener('hashchange', function () { setTab(location.hash.slice(1)); });
   app.addEventListener('click', function (e) { if (e.target.closest('[data-act=newinv]')) openInvoice(null); });
-  window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq || dirty.site) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq || dirty.site || dirty.sec || dirty.seo || dirty.msg) { e.preventDefault(); e.returnValue = ''; } });
   /* ---------- menu position (left side or top) ---------- */
   function setMenu(m, quiet) {
     m = m === 'top' ? 'top' : 'left'; B.menu = m;
@@ -73,7 +73,7 @@
       (B.owner ? '<button type="button" class="fa-stat-link" data-act="newinv">+ New invoice</button>' : '') + '</div>';
     var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
     app.innerHTML = stats + warn + '<div id="fa-view"></div>';
-    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings })[view.tab]();
+    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings, security: renderSecurity, seo: renderSeo, messages: renderMessages })[view.tab]();
   }
 
   /* =================== shared bits =================== */
@@ -291,7 +291,17 @@
       '<div class="fa-li tot"><span>Total</span><span>' + money(b.total) + '</span></div><div class="fa-li"><span>Paid</span><span>' + money(b.paid) + '</span></div><div class="fa-li ' + (b.balance > 0 ? 'due' : '') + '"><span>Balance</span><span>' + money(b.balance) + '</span></div>';
     var pays = b.payments.length ? b.payments.map(function (p) { return '<div class="fa-li"><span>' + esc(fts(p.t)) + ' · ' + esc(p.method) + '</span><span>' + money(p.amount) + '</span></div>'; }).join('') : '<p class="fa-hint">No payments yet.</p>';
     var canPay = b.status !== 'cancelled' && b.balance > 0;
-    var body = '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
+    var sh = b.share || {}, enc = encodeURIComponent;
+    var sendRow = b.status === 'cancelled' ? '' : '<div class="fa-card fa-send"><h3>Send invoice</h3><div class="fa-send-btns">' +
+      (b.edit ? '<button type="button" class="fa-sbtn" data-act="emailinv"><i>✉️</i>Email</button>' : '') +
+      '<a class="fa-sbtn" data-via="sms" href="sms:' + esc(sh.tel || '') + '?&body=' + enc(sh.sms || b.invoice) + '"><i>💬</i>Text</a>' +
+      '<a class="fa-sbtn" data-via="wa" href="https://wa.me/' + esc(sh.wa || '') + '?text=' + enc(sh.sms || b.invoice) + '" target="_blank" rel="noopener"><i>🟢</i>WhatsApp</a>' +
+      '<button type="button" class="fa-sbtn" data-act="shareinv"><i>📤</i>Share</button>' +
+      '<a class="fa-sbtn" data-via="pdf" href="' + esc(sh.pdf || b.invoice) + '" target="_blank" rel="noopener"><i>⬇️</i>Download PDF</a></div>' +
+      (b.balance > 0 && b.paid > 0 ? '<p class="fa-hint" style="margin:10px 0 0">Balance reminder: <a data-via="remind_sms" href="sms:' + esc(sh.tel || '') + '?&body=' + enc(sh.remind || '') + '">by text</a> · <a data-via="remind_wa" href="https://wa.me/' + esc(sh.wa || '') + '?text=' + enc(sh.remind || '') + '" target="_blank" rel="noopener">by WhatsApp</a></p>' : '') +
+      (!sh.wa ? '<p class="fa-hint" style="margin:8px 0 0">No phone number on this booking — Text and WhatsApp will ask who to send to.</p>' : '') + '</div>';
+    var delNote = b.edit && !b.canDelete ? '<p class="fa-hint fa-delnote">🔒 This invoice has a payment (' + money(b.paid) + ') — it can be deleted once it\'s paid in full.</p>' : '';
+    var body = sendRow + (b.hiddenByCustomer ? '<div class="fa-warn" style="margin:0 0 12px">The customer deleted this invoice from their account.</div>' : '') + delNote + '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
       '<div class="fa-cols"><div class="fa-card"><h3>Client</h3><p><b>' + esc(c.first + ' ' + c.last) + '</b><br><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></p></div>' +
       '<div class="fa-card"><h3>Event</h3><p><b>' + esc(e.type || 'Event') + '</b><br>' + esc(fdate(e.date)) + (e.start ? '<br>' + esc(ftime(e.start)) + ' – ' + esc(ftime(e.end)) + (e.hours ? ' (' + num(e.hours) + ' hrs)' : '') : '') + (e.guests ? '<br>' + esc(e.guests) + ' guests' : '') + (e.venue || e.address ? '<br>' + esc([e.venue, e.address, e.city].filter(Boolean).join(', ')) : '') + '</p></div></div>' +
       (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
@@ -301,13 +311,32 @@
       (canPay ? '<form class="fa-pay" novalidate><b>Record a payment</b><div class="fa-pay-f"><label>Amount<input class="fa-in" name="amount" inputmode="decimal" value="' + b.balance.toFixed(2) + '"></label><label>Method<select class="fa-in" name="method"><option>Cash</option><option>Bank transfer</option><option>Card (in person)</option><option>Cheque</option><option>Other</option></select></label><label>Note<input class="fa-in" name="note" placeholder="Optional"></label><button class="fa-btn red" type="submit">Record</button></div></form>' : '') + '</div>' +
       (b.log && b.log.length ? '<details class="fa-log"><summary>History</summary>' + b.log.map(function (l) { return '<div><span>' + esc(fts(l.t)) + '</span> ' + esc(l.m) + '</div>'; }).join('') + '</details>' : '');
     var foot = '<a class="fa-btn" href="' + esc(b.invoice) + '" target="_blank" rel="noopener">View invoice ↗</a><button type="button" class="fa-btn ghost" data-act="copy">Copy invoice link</button>' +
-      (b.edit ? '<button type="button" class="fa-btn ghost" data-act="editinv">Edit invoice</button><button type="button" class="fa-btn ghost" data-act="emailinv">Email to client</button>' : '') +
+      (b.edit && b.status !== 'cancelled' && b.balance > 0 ? '<button type="button" class="fa-btn" data-act="addsvc">＋ Add a service</button>' : '') +
+      (b.edit ? '<button type="button" class="fa-btn ghost" data-act="editinv">Edit invoice</button>' : '') +
+      (b.edit && b.canDelete ? '<button type="button" class="fa-btn danger" data-act="delinv">Delete invoice</button>' : '') +
       '<span style="flex:1"></span>' + (b.status === 'cancelled' ? '<button type="button" class="fa-btn" data-act="restore">Restore booking</button>' : '<button type="button" class="fa-btn danger" data-act="cancel">Cancel booking</button>');
     var m = sheet(esc(c.first + ' ' + c.last) + ' · ' + esc(e.type || 'Event'), body, foot);
     m.addEventListener('click', function (ev) {
-      if (ev.target.closest('[data-act=editinv]')) { m.close(); openInvoice(b); return; }
+      if (ev.target.closest('[data-act=editinv]') || ev.target.closest('[data-act=addsvc]')) { var add = !!ev.target.closest('[data-act=addsvc]'); m.close(); openInvoice(b); if (add) setTimeout(function () { var it = document.querySelector('.fa-wide .fa-iv-grp h4'); var g = [].slice.call(document.querySelectorAll('.fa-wide .fa-iv-grp')).filter(function (x) { return /Services/.test(x.querySelector('h4').textContent); })[0] || it; if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 350); return; }
+      var dl = ev.target.closest('[data-act=delinv]');
+      if (dl) {
+        if (!confirm(b.paid > 0 ? 'Delete paid invoice ' + b.number + '? It is removed from DJ Admin and the customer\'s account.' : 'Delete invoice ' + b.number + '? This can\'t be undone.')) return;
+        dl.disabled = true;
+        api('booking/' + b.id + '/delete', 'POST', {}).then(function (r) {
+          toast(r.message); m.close();
+          if (BK) BK.bookings = BK.bookings.filter(function (x) { return x.id !== b.id; });
+          CU = null; if (view.tab === 'bookings') drawBookings($('#fa-view'), BK); refreshStats();
+        }).catch(function (er) { dl.disabled = false; fail(er); });
+        return;
+      }
       var em = ev.target.closest('[data-act=emailinv]');
-      if (em) { em.disabled = true; em.textContent = 'Sending…'; api('booking/' + b.id + '/email', 'POST', {}).then(function (r) { toast(r.message); }).catch(fail).then(function () { em.disabled = false; em.textContent = 'Email to client'; }); }
+      if (em) { var lb = em.innerHTML; em.disabled = true; em.textContent = 'Sending…'; api('booking/' + b.id + '/email', 'POST', {}).then(function (r) { toast(r.message); }).catch(fail).then(function () { em.disabled = false; em.innerHTML = lb; }); return; }
+      var vs = ev.target.closest('[data-via]'); if (vs) api('booking/' + b.id + '/sent', 'POST', { via: vs.dataset.via }).catch(function () {});
+      if (ev.target.closest('[data-act=shareinv]')) {
+        var d = { title: 'Invoice ' + b.number, text: (b.share && b.share.sms) || '', url: b.invoice };
+        if (navigator.share) navigator.share(d).then(function () { api('booking/' + b.id + '/sent', 'POST', { via: 'share' }).catch(function () {}); }).catch(function () {});
+        else copy(b.invoice);
+      }
     });
     function updated(nb) {
       var i = BK.bookings.findIndex(function (x) { return x.id === nb.id; }); if (i > -1) BK.bookings[i] = nb;
@@ -391,28 +420,33 @@
   /* =================== TEAM =================== */
   function renderTeam() {
     var v = freshView();
-    v.innerHTML = '<div class="fa-head"><div><h1>Team</h1><p>DJs can log in to DJ Admin to see bookings and customers and record payments. Only admins can change products, the booking form, the FAQ and the team.</p></div></div>' +
-      '<form class="fa-card fa-team-add" novalidate><h2>Add a DJ</h2><div class="fa-grid"><label>First name<input class="fa-in" name="first" required></label><label>Last name<input class="fa-in" name="last"></label><label class="w2">Email<input class="fa-in" type="email" name="email" required><small>They get an email with a link to set their password.</small></label></div><p style="margin:14px 0 0"><button class="fa-btn red" type="submit">Add DJ</button></p></form>' +
-      '<h2 class="fa-h2">People who can open DJ Admin</h2><div class="fa-list" id="fa-team"><div class="fa-loading">Loading…</div></div>';
+    v.innerHTML = '<div class="fa-head"><div><h1>Team</h1><p>DJs and hosts can log in to DJ Admin to see bookings and customers and record payments. Only admins can change products, the booking form, the FAQ, settings and the team.</p></div></div>' +
+      '<form class="fa-card fa-team-add" novalidate><div class="fa-seg fa-team-type" role="radiogroup" aria-label="Add a DJ or a host"><label><input type="radio" name="type" value="dj" checked><span>🎧 Add a DJ</span></label><label><input type="radio" name="type" value="host"><span>🎤 Add a host</span></label></div><div class="fa-grid"><label>First name<input class="fa-in" name="first" required></label><label>Last name<input class="fa-in" name="last"></label><label class="w2">Email<input class="fa-in" type="email" name="email" required><small>They get an email with a link to set their password. DJs and hosts can see bookings and customers and record payments.</small></label></div><p style="margin:14px 0 0"><button class="fa-btn red" type="submit">Add DJ</button></p></form>' +
+      '<h2 class="fa-h2">People who can open DJ Admin</h2><div class="fa-chips fa-team-f"></div><div class="fa-list" id="fa-team"><div class="fa-loading">Loading…</div></div>';
     function draw(team) {
       $('#fa-team').innerHTML = team.map(function (u) {
-        return '<div class="fa-row" data-id="' + u.id + '"><span class="fa-av">' + esc((u.first || u.name || '?').charAt(0).toUpperCase()) + '</span><div class="fa-row-main" style="cursor:default"><b>' + esc(u.name) + ' <span class="fa-tag ' + (u.role === 'Admin' ? 'red' : 'ok') + '">' + u.role + '</span>' + (u.me ? ' <span class="fa-tag">You</span>' : '') + '</b><span class="fa-meta"><span>' + esc(u.email) + '</span></span></div>' +
-          (u.role === 'DJ' ? '<button type="button" class="fa-btn sm danger" data-act="rm">Remove access</button>' : '') + '</div>';
+        return '<div class="fa-row" data-id="' + u.id + '"><span class="fa-av">' + esc((u.first || u.name || '?').charAt(0).toUpperCase()) + '</span><div class="fa-row-main" style="cursor:default"><b>' + esc(u.name) + ' <span class="fa-tag ' + (u.role === 'Admin' ? 'red' : u.role === 'Host' ? 'host' : 'ok') + '">' + (u.role === 'Host' ? '🎤 Host' : u.role === 'DJ' ? '🎧 DJ' : u.role) + '</span>' + (u.me ? ' <span class="fa-tag">You</span>' : '') + '</b><span class="fa-meta"><span>' + esc(u.email) + '</span></span></div>' +
+          (u.role !== 'Admin' ? '<button type="button" class="fa-btn sm danger" data-act="rm">Remove access</button>' : '') + '</div>';
       }).join('') || '<div class="fa-empty">No one yet.</div>';
+      var n = function (r) { return team.filter(function (u) { return u.role === r; }).length; };
+      $('.fa-team-f', v).innerHTML = '<span class="fa-chip">Admins <em>' + n('Admin') + '</em></span><span class="fa-chip">DJs <em>' + n('DJ') + '</em></span><span class="fa-chip">Hosts <em>' + n('Host') + '</em></span>';
     }
     var team = [];
     api('team').then(function (r) { team = r.team; draw(team); }).catch(fail);
     var f = $('.fa-team-add', v);
+    function typ() { return f.querySelector('[name=type]:checked').value; }
+    f.addEventListener('change', function (e) { if (e.target.name === 'type') { var h = typ() === 'host'; $('[type=submit]', f).textContent = h ? 'Add host' : 'Add DJ'; f.first.placeholder = h ? 'e.g. the MC\'s first name' : ''; } });
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var btn = $('[type=submit]', f); btn.disabled = true; btn.textContent = 'Adding…';
-      api('team', 'POST', { first: f.first.value.trim(), last: f.last.value.trim(), email: f.email.value.trim() }).then(function (r) { toast(r.message); f.reset(); team = team.filter(function (x) { return x.id !== r.member.id; }).concat([r.member]); draw(team); CU = null; })
-        .catch(fail).then(function () { btn.disabled = false; btn.textContent = 'Add DJ'; });
+      var ty = typ();
+      api('team', 'POST', { first: f.first.value.trim(), last: f.last.value.trim(), email: f.email.value.trim(), type: ty }).then(function (r) { toast(r.message); f.reset(); team = team.filter(function (x) { return x.id !== r.member.id; }).concat([r.member]); draw(team); CU = null; })
+        .catch(fail).then(function () { btn.disabled = false; btn.textContent = typ() === 'host' ? 'Add host' : 'Add DJ'; });
     });
     v.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act=rm]'); if (!b) return;
       var id = +b.closest('.fa-row').dataset.id, u = team.filter(function (x) { return x.id === id; })[0];
-      if (!confirm('Remove DJ Admin access for ' + u.name + '? Their login becomes a normal customer account.')) return;
+      if (!confirm('Remove DJ Admin access for ' + u.name + ' (' + u.role + ')? Their login becomes a normal customer account.')) return;
       api('team/' + id, 'DELETE').then(function () { toast(u.name + ' no longer has DJ Admin access'); team = team.filter(function (x) { return x.id !== id; }); draw(team); CU = null; }).catch(fail);
     });
   }
@@ -648,6 +682,206 @@
     });
   }
 
+  /* =================== SETTINGS: shared bits =================== */
+  function setNav(on) {
+    return '<nav class="fa-seg fa-setnav" aria-label="Settings sections">' + [['settings', 'General & widgets'], ['security', 'SSL & security'], ['messages', 'Emails & texts'], ['seo', 'SEO']].map(function (x) { return '<a href="#' + x[0] + '" class="' + (x[0] === on ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</nav>';
+  }
+  function ckList(ck) {
+    var col = ck.score >= 85 ? 'ok' : ck.score >= 60 ? 'mid' : 'bad';
+    return '<div class="fa-score"><div class="fa-score-n s-' + col + '"><b>' + ck.score + '</b><small>/ 100</small></div><ul class="fa-ck">' + ck.items.map(function (i) {
+      return '<li class="ck-' + i.level + '"><i aria-hidden="true">' + (i.ok ? '✓' : i.level === 'info' ? 'i' : '!') + '</i><div><b>' + esc(i.title) + '</b><span>' + esc(i.detail) + '</span>' + (!i.ok && i.fix ? '<em>' + esc(i.fix) + '</em>' : '') + '</div></li>';
+    }).join('') + '</ul></div>';
+  }
+  function num2(name, val, label, hint, attr) { return '<label class="fa-w-f"><span class="fa-lbl">' + esc(label) + '</span><input class="fa-in" type="number" name="' + name + '" value="' + esc(val) + '" ' + (attr || 'min="0"') + '>' + (hint ? '<small class="fa-hint">' + esc(hint) + '</small>' : '') + '</label>'; }
+  function txt2(name, val, label, hint, wide, ph) { return '<label class="fa-w-f' + (wide ? ' w2' : '') + '"><span class="fa-lbl">' + esc(label) + '</span><input class="fa-in" name="' + name + '" value="' + esc(val || '') + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>' + (hint ? '<small class="fa-hint">' + esc(hint) + '</small>' : '') + '</label>'; }
+  function area2(name, val, label, hint, rows, cnt) { return '<label class="fa-w-f w2"><span class="fa-lbl">' + esc(label) + (cnt ? ' <small class="fa-cnt" data-cnt="' + cnt + '"></small>' : '') + '</span><textarea class="fa-in" name="' + name + '" rows="' + (rows || 3) + '">' + esc(val || '') + '</textarea>' + (hint ? '<small class="fa-hint">' + esc(hint) + '</small>' : '') + '</label>'; }
+  function counters(root) { $$('[data-cnt]', root).forEach(function (c) { var el = c.closest('label').querySelector('input,textarea'), lim = c.dataset.cnt.split('-'), n = el.value.length; c.textContent = n + ' characters' + (n ? (n < +lim[0] ? ' · a bit short' : n > +lim[1] ? ' · too long, Google cuts it' : ' · good') : ''); c.className = 'fa-cnt ' + (n && n >= +lim[0] && n <= +lim[1] ? 'good' : n ? 'warn' : ''); }); }
+  function formVals(fm) { var o = {}; $$('[name]', fm).forEach(function (el) { if (el.name.indexOf('pg-') === 0) return; o[el.name] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value; }); return o; }
+  function uploadInto(inputEl, file, done) {
+    var fd = new FormData(); fd.append('file', file);
+    api('upload', 'POST', fd, true).then(function (r) { inputEl.value = r.url; inputEl.dispatchEvent(new Event('input', { bubbles: true })); toast('Photo uploaded — remember to save'); if (done) done(r.url); }).catch(fail);
+  }
+  function imgField(name, val, label, hint) {
+    return '<div class="fa-w-f w2 fa-w-img"><span class="fa-lbl">' + esc(label) + '</span><div class="fa-w-imgrow"><span class="fa-w-thumb"' + (val ? ' style="background-image:url(\'' + esc(val) + '\')"' : '') + '>' + (val ? '' : 'No photo') + '</span><div class="fa-w-imgctl"><input class="fa-in" name="' + name + '" placeholder="Photo link (or upload)" value="' + esc(val || '') + '" data-img><label class="fa-btn sm">Upload photo<input type="file" accept="image/*" data-up hidden></label>' + (hint ? '<small class="fa-hint">' + esc(hint) + '</small>' : '') + '</div></div></div>';
+  }
+  function bindImgs(root, markFn) {
+    root.addEventListener('change', function (e) { var t = e.target; if (t.dataset.up !== undefined && t.files && t.files[0]) { var inp = t.closest('.fa-w-img').querySelector('[data-img]'); uploadInto(inp, t.files[0]); t.value = ''; } });
+    root.addEventListener('input', function (e) { var t = e.target; if (t.dataset.img !== undefined) { var th = t.closest('.fa-w-img').querySelector('.fa-w-thumb'); th.style.backgroundImage = t.value ? 'url(' + t.value + ')' : ''; th.textContent = t.value ? '' : 'No photo'; } });
+  }
+
+  /* =================== SSL & SECURITY =================== */
+  var SEC = null, secLog = 'all';
+  function renderSecurity() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>SSL &amp; security</h1><p>Keep the site on a secure address and stop hackers, password guessers and spammers. Changes go live as soon as you save.</p></div></div>' + setNav('security') + '<div class="fa-loading">Checking your site…</div>';
+    api('security').then(function (r) { SEC = r; drawSecurity(v); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load: ' + e.message; });
+  }
+  function drawSecurity(v) {
+    var st = SEC.settings, c = SEC.cert, https = /^https:/.test(SEC.home);
+    var days = c.days, dcls = days == null ? '' : days > 30 ? 'ok' : days > 14 ? 'mid' : 'bad';
+    var ssl = '<section class="fa-card"><h2>SSL certificate</h2><div class="fa-ssl">' +
+      '<div class="fa-ssl-st ' + (c.valid || SEC.https ? 's-ok' : 's-bad') + '"><span class="fa-lock" aria-hidden="true"></span><div><b>' + (c.valid ? 'Secure — HTTPS is working' : SEC.https ? 'HTTPS is working' : (c.error && /test copy/.test(c.error) ? 'Test copy — no certificate' : 'No valid certificate found')) + '</b><small>' + esc(c.host) + (https ? ' · site address uses https://' : ' · site address uses http://') + '</small></div></div>' +
+      (c.valid ? '<div class="fa-ssl-grid"><div><small>Issued by</small><b>' + esc(c.issuer || '—') + '</b></div><div><small>Expires</small><b>' + esc(new Date(c.expires * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })) + '</b></div><div><small>Days left</small><b class="d-' + dcls + '">' + days + '</b></div></div>' : (c.error ? '<p class="fa-hint">' + esc(c.error) + '</p>' : '')) +
+      '<p class="fa-hint">Your certificate comes free from your web host (Let\'s Encrypt) and renews by itself every 90 days. If it ever fails: hosting control panel → <b>SSL/TLS</b> → Issue / Renew.</p>' +
+      '<button type="button" class="fa-btn sm" data-act="recheck">Check again</button></div>' +
+      '<div class="fa-swbox">' + sw('force_https', +st.force_https, 'Always use HTTPS', 'Sends every visitor to the secure https:// address.') + sw('hsts', +st.hsts, 'Tell browsers to only use HTTPS (HSTS)', 'Browsers remember for a year — stops downgrade attacks on public Wi-Fi.') + sw('mixed_fix', +st.mixed_fix, 'Fix insecure links and photos', 'Rewrites old http:// links to this site so the padlock never breaks.') + sw('ssl_alert', +st.ssl_alert, 'Email me if the certificate is about to expire', '14 days before, to your booking-alert email.') + '</div></section>';
+    var prot = '<section class="fa-card"><h2>Hacker protection</h2><div class="fa-swbox">' +
+      sw('firewall', +st.firewall, 'Firewall', 'Blocks requests that try SQL injection, script injection, folder tricks or reading secret files.') +
+      sw('bad_bots', +st.bad_bots, 'Block hacking tools', 'Stops known scanners (WPScan, sqlmap, Nikto…).') +
+      sw('headers', +st.headers, 'Browser security headers', 'Stops your pages being framed by other sites (click-jacking) and file-type tricks.') +
+      sw('block_enum', +st.block_enum, 'Hide usernames', 'Hackers can\'t list your login names from the public user list or ?author= links.') +
+      sw('hide_version', +st.hide_version, 'Hide software versions', 'Removes WordPress, WooCommerce, Elementor and PHP version numbers from your pages.') +
+      sw('no_xmlrpc', +st.no_xmlrpc, 'Switch off XML-RPC', 'An old remote-login door that bots use to guess passwords.') +
+      sw('no_file_edit', +st.no_file_edit, 'Switch off the code editor', 'Nobody — not even someone who steals a password — can edit plugin or theme code from the dashboard.') +
+      sw('no_comments', +st.no_comments, 'Switch off blog comments', 'Your site doesn\'t use comments; this removes a big spam target.') + '</div></section>';
+    var login = '<section class="fa-card"><h2>Login protection</h2><div class="fa-swbox">' + sw('login_limit', +st.login_limit, 'Lock out after too many wrong passwords', 'Works on the customer login and the WordPress login.') + '</div><div class="fa-w-grid">' +
+      num2('login_max', st.login_max, 'Wrong passwords allowed', 'Then that address is locked out.', 'min="3" max="50"') + num2('lockout_min', st.lockout_min, 'Lockout time (minutes)', '', 'min="1" max="1440"') + '</div><div class="fa-swbox">' +
+      sw('generic_errors', +st.generic_errors, 'Don\'t say whether the username exists', 'The WordPress login just says "not right" instead of "unknown username".') + sw('lock_email', +st.lock_email, 'Email me when someone is locked out') + '</div></section>';
+    var spam = '<section class="fa-card"><h2>Spam protection</h2><div class="fa-swbox">' + sw('spam', +st.spam, 'Spam filter', 'Checks the booking form, contact form and account sign-up. Hidden robot traps are always on.') + '</div><div class="fa-w-grid">' +
+      num2('spam_links', st.spam_links, 'Most links allowed in a message', 'Spammers paste lots of links.', 'min="0" max="20"') + num2('spam_min_secs', st.spam_min_secs, 'Fastest a person can send the contact form (seconds)', 'Robots fill forms instantly.', 'min="0" max="60"') +
+      area2('spam_words', st.spam_words, 'Blocked words (one per line)', 'Messages containing any of these are stopped.', 4) + '</div></section>';
+    var fw = '<section class="fa-card"><h2>Blocked IP addresses</h2><p class="fa-hint">Visitors from these addresses can\'t open the site. Your address right now is <b>' + esc(SEC.ip) + '</b> (never block it).</p>' + area2('blocked_ips', st.blocked_ips, 'One per line', '', 3) + '</section>';
+    var types = { blocked: 'Blocked', lockout: 'Lockout', login: 'Wrong password', spam: 'Spam', ssl: 'SSL' };
+    var logs = SEC.log.filter(function (l) { return secLog === 'all' || l.type === secLog || (secLog === 'login' && l.type === 'lockout'); });
+    var logCard = '<section class="fa-card"><div class="fa-log-hd"><h2>Security log</h2><button type="button" class="fa-btn sm ghost" data-act="clrlog"' + (SEC.log.length ? '' : ' hidden') + '>Clear log</button></div><div class="fa-chips">' +
+      [['all', 'All'], ['blocked', 'Blocked'], ['login', 'Logins'], ['spam', 'Spam']].map(function (x) { var n = x[0] === 'all' ? SEC.log.length : SEC.log.filter(function (l) { return l.type === x[0] || (x[0] === 'login' && l.type === 'lockout'); }).length; return '<button type="button" class="fa-chip' + (secLog === x[0] ? ' on' : '') + '" data-lf="' + x[0] + '">' + x[1] + ' <em>' + n + '</em></button>'; }).join('') + '</div>' +
+      (logs.length ? '<div class="fa-slog">' + logs.slice(0, 60).map(function (l) {
+        var bl = SEC.settings.blocked_ips.split('\n').indexOf(l.ip) > -1;
+        return '<div class="fa-slog-r"><span class="fa-slog-t">' + esc(new Date(l.t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</span><span class="fa-pill p-' + (l.type === 'blocked' || l.type === 'lockout' ? 'cancelled' : l.type === 'spam' ? 'unpaid' : 'deposit') + '">' + esc(types[l.type] || l.type) + '</span><span class="fa-slog-d">' + esc(l.d) + '</span><span class="fa-slog-ip">' + esc(l.ip || '') + (l.ip && l.ip !== SEC.ip ? ' <button type="button" class="fa-btn sm ' + (bl ? 'ghost' : 'danger') + '" data-ip="' + esc(l.ip) + '" data-un="' + (bl ? 1 : 0) + '">' + (bl ? 'Unblock' : 'Block') + '</button>' : '') + '</span></div>';
+      }).join('') + '</div>' : '<p class="fa-hint" style="margin-top:12px">Nothing here yet — blocked attacks, lockouts and stopped spam will show up here.</p>') + '</section>';
+    v.innerHTML = '<div class="fa-head"><div><h1>SSL &amp; security</h1><p>Keep the site on a secure address and stop hackers, password guessers and spammers. Changes go live as soon as you save.</p></div></div>' + setNav('security') +
+      '<section class="fa-card"><h2>Security check</h2>' + ckList(SEC.check) + '</section>' +
+      '<form id="fa-sec" class="fa-cards fa-sec" novalidate>' + ssl + prot + login + spam + fw + '<div class="fa-savebar"><span class="fa-dirty">Unsaved changes</span><button class="fa-btn red" type="submit">Save security settings</button></div></form>' + logCard;
+    var fm = $('#fa-sec', v);
+    function mark() { dirty.sec = true; fm.classList.add('is-dirty'); }
+    fm.addEventListener('input', mark); fm.addEventListener('change', mark);
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault(); var b = $('[type=submit]', fm); b.disabled = true; b.textContent = 'Saving…';
+      api('security', 'POST', { settings: formVals(fm) }).then(function (r) { SEC = r; dirty.sec = false; drawSecurity(v); toast(r.notice || 'Security settings saved', !!r.notice); }).catch(function (er) { b.disabled = false; b.textContent = 'Save security settings'; fail(er); });
+    });
+    v.onclick = function (e) {
+      var t = e.target;
+      if (t.closest('[data-act=recheck]')) { t.disabled = true; t.textContent = 'Checking…'; api('security/recheck', 'POST', {}).then(function (r) { SEC = r; drawSecurity(v); toast('Certificate checked'); }).catch(function (er) { t.disabled = false; t.textContent = 'Check again'; fail(er); }); return; }
+      var lf = t.closest('[data-lf]'); if (lf) { secLog = lf.dataset.lf; var y = window.scrollY; drawSecurity(v); window.scrollTo(0, y); return; }
+      var ipb = t.closest('[data-ip]');
+      if (ipb) { if (dirty.sec && !confirm('Save your other changes first? Unsaved changes will be lost.')) return; ipb.disabled = true; api('security/block', 'POST', { ip: ipb.dataset.ip, unblock: +ipb.dataset.un }).then(function (r) { SEC = r; dirty.sec = false; var y = window.scrollY; drawSecurity(v); window.scrollTo(0, y); toast(+ipb.dataset.un ? 'Unblocked ' + ipb.dataset.ip : 'Blocked ' + ipb.dataset.ip); }).catch(function (er) { ipb.disabled = false; fail(er); }); return; }
+      if (t.closest('[data-act=clrlog]')) { if (!confirm('Clear the security log?')) return; api('security/clear-log', 'POST', {}).then(function (r) { SEC = r; drawSecurity(v); toast('Log cleared'); }).catch(fail); }
+    };
+  }
+
+  /* =================== SEO =================== */
+  var SEO = null, seoOpen = -1;
+  function renderSeo() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>SEO</h1><p>How your site shows up on Google, Facebook, WhatsApp and X — page titles, descriptions, business details and search-engine connections.</p></div></div>' + setNav('seo') + '<div class="fa-loading">Loading SEO…</div>';
+    api('seo').then(function (r) { SEO = r; drawSeo(v); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load: ' + e.message; });
+  }
+  function gPreview(title, url, desc) { return '<div class="fa-gp"><small>' + esc(url.replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/\//g, ' › ')) + '</small><b>' + esc(title.length > 62 ? title.slice(0, 60) + '…' : title) + '</b><p>' + esc(desc.length > 158 ? desc.slice(0, 156) + '…' : desc) + '</p></div>'; }
+  function drawSeo(v) {
+    var st = SEO.settings;
+    var site = '<section class="fa-card"><h2>Home page on Google</h2>' + (SEO.other ? '<div class="fa-warn">' + esc(SEO.other) + ' is active, so it handles titles and descriptions. The business info, sitemap and verification settings below still work.</div>' : '') +
+      '<div class="fa-swbox">' + sw('public', +SEO.public, 'Let search engines find the site', 'Turn off only while the site is being built.') + sw('on', +st.on, 'Use these SEO settings', 'Titles, descriptions and share previews.') + '</div>' +
+      '<div class="fa-gp-wrap" data-gp="home">' + gPreview(st.home_title, SEO.site, st.home_desc) + '</div><div class="fa-w-grid">' +
+      '<label class="fa-w-f w2"><span class="fa-lbl">Home page title <small class="fa-cnt" data-cnt="30-65"></small></span><input class="fa-in" name="home_title" value="' + esc(st.home_title) + '"></label>' +
+      area2('home_desc', st.home_desc, 'Home page description', 'The grey text under your link on Google.', 3, '70-160') +
+      area2('default_desc', st.default_desc, 'Description for other pages', 'Used on any page without its own description.', 2, '70-160') +
+      txt2('sep', st.sep, 'Title separator', 'Between page name and site name, e.g. "About – Dj Payne Live".') + txt2('twitter', st.twitter, 'X / Twitter username', '', false, '@djpaynedaledgen') +
+      imgField('share_image', st.share_image, 'Share image', 'Shown when someone shares your site on Facebook, WhatsApp or X. Best size 1200 × 630.') + '</div></section>';
+    var biz = '<section class="fa-card"><h2>Business info for Google</h2><p class="fa-hint">Helps Google show your phone, address, hours and prices in search and Maps. Phone, email and social links come from Settings → General.</p><div class="fa-swbox">' +
+      sw('schema', +st.schema, 'Share business info with Google') + sw('offers_schema', +st.offers_schema, 'Include packages & prices', 'From Products & packages.') + sw('faq_schema', +st.faq_schema, 'FAQ answers in Google results', 'From the FAQ page.') + '</div><div class="fa-w-grid">' +
+      '<label class="fa-w-f"><span class="fa-lbl">Business type</span><select class="fa-in" name="biz_type">' + Object.keys(SEO.types).map(function (k) { return '<option value="' + k + '"' + (st.biz_type === k ? ' selected' : '') + '>' + esc(SEO.types[k]) + '</option>'; }).join('') + '</select></label>' +
+      txt2('price_range', st.price_range, 'Price range', '$ to $$$$') + txt2('street', st.street, 'Street', '', true) + txt2('city', st.city, 'City') + txt2('region', st.region, 'Island / region') + txt2('postal', st.postal, 'Postal code') + txt2('country', st.country, 'Country code', 'BS = The Bahamas') + txt2('area', st.area, 'Area you serve') +
+      area2('hours', st.hours, 'Opening hours (one line each)', 'Format: Mo-Sa 08:00-20:00 · Su 12:00-17:00', 2) + txt2('lat', st.lat, 'Map latitude (optional)', 'Right-click your spot in Google Maps to copy it.') + txt2('lng', st.lng, 'Map longitude (optional)') + '</div></section>';
+    var eng = '<section class="fa-card"><h2>Search engines &amp; analytics</h2><div class="fa-swbox">' + sw('sitemap', +st.sitemap, 'XML sitemap', 'A list of your pages for Google: ' + SEO.sitemap) + '</div><div class="fa-w-grid">' +
+      txt2('google_verify', st.google_verify, 'Google Search Console code', 'Search Console → Add property → HTML tag → paste the code (or the whole tag).', true) +
+      txt2('bing_verify', st.bing_verify, 'Bing Webmaster code', '', true) + txt2('ga4', st.ga4, 'Google Analytics ID', 'Starts with G- (visits from logged-in staff aren\'t counted).', false, 'G-XXXXXXX') + '</div>' +
+      '<p class="fa-hint" style="margin-top:10px"><a href="' + esc(SEO.sitemap) + '" target="_blank" rel="noopener">Open sitemap ↗</a> · <a href="' + esc(SEO.site) + 'robots.txt" target="_blank" rel="noopener">robots.txt ↗</a> · <a href="https://search.google.com/test/rich-results?url=' + encodeURIComponent(SEO.site) + '" target="_blank" rel="noopener">Test with Google ↗</a></p></section>';
+    var pages = '<section class="fa-card"><h2>Pages</h2><p class="fa-hint">Give each page its own Google title and description. Leave empty to use the page name and the general description.</p><div class="fa-seo-pages">' + SEO.pages.map(function (p, i) {
+      var on = seoOpen === i;
+      return '<div class="fa-w' + (on ? ' open' : '') + '" data-pi="' + i + '"><button type="button" class="fa-w-hd" data-act="ptoggle"><span class="fa-w-t"><b>' + esc(p.name) + '</b><small>' + esc((p.title || '') + (p.title && p.desc ? ' · ' : '') + (p.desc || (p.home ? 'Uses the home page settings above' : 'Uses the general description'))) + '</small></span><span class="fa-w-p">' + (p.noindex ? '<span class="fa-pill p-cancelled">Hidden from Google</span>' : p.desc ? '<span class="fa-pill p-paid">Done</span>' : '') + '</span><i class="fa-w-chev"></i></button>' +
+        '<div class="fa-w-bd"' + (on ? '' : ' hidden') + '><div class="fa-gp-wrap" data-gp="' + i + '">' + gPreview(p.title || (p.home ? st.home_title : p.name + ' ' + st.sep + ' Dj Payne Live'), p.url, p.desc || (p.home ? st.home_desc : st.default_desc)) + '</div><div class="fa-w-grid">' +
+        '<label class="fa-w-f w2"><span class="fa-lbl">Google title <small class="fa-cnt" data-cnt="30-65"></small></span><input class="fa-in" name="pg-title-' + i + '" value="' + esc(p.title) + '" placeholder="' + esc(p.home ? st.home_title : p.name + ' ' + st.sep + ' Dj Payne Live') + '"></label>' +
+        '<label class="fa-w-f w2"><span class="fa-lbl">Description <small class="fa-cnt" data-cnt="70-160"></small></span><textarea class="fa-in" name="pg-desc-' + i + '" rows="2" placeholder="' + esc(p.home ? st.home_desc : st.default_desc) + '">' + esc(p.desc) + '</textarea></label>' +
+        '<div class="fa-w-f w2 fa-w-img"><span class="fa-lbl">Share image for this page (optional)</span><div class="fa-w-imgrow"><span class="fa-w-thumb"' + (p.image ? ' style="background-image:url(\'' + esc(p.image) + '\')"' : '') + '>' + (p.image ? '' : 'Default') + '</span><div class="fa-w-imgctl"><input class="fa-in" name="pg-image-' + i + '" value="' + esc(p.image) + '" placeholder="Uses the main share image" data-img><label class="fa-btn sm">Upload photo<input type="file" accept="image/*" data-up hidden></label></div></div></div>' +
+        '<label class="fa-sw fa-w-f"><input type="checkbox" name="pg-noindex-' + i + '"' + (p.noindex ? ' checked' : '') + '><i></i><span><b>Hide this page from Google</b><small>For thank-you or private pages.</small></span></label>' +
+        '<a class="fa-link" href="' + esc(p.url) + '" target="_blank" rel="noopener">View page ↗</a></div></div></div>';
+    }).join('') + '</div></section>';
+    v.innerHTML = '<div class="fa-head"><div><h1>SEO</h1><p>How your site shows up on Google, Facebook, WhatsApp and X — page titles, descriptions, business details and search-engine connections.</p></div></div>' + setNav('seo') +
+      '<section class="fa-card"><h2>SEO check</h2>' + ckList(SEO.check) + '</section>' +
+      '<form id="fa-seo" class="fa-cards" novalidate>' + site + pages + biz + eng + '<div class="fa-savebar"><span class="fa-dirty">Unsaved changes</span><button class="fa-btn red" type="submit">Save SEO settings</button></div></form>';
+    var fm = $('#fa-seo', v);
+    counters(fm); bindImgs(fm);
+    function mark() { dirty.seo = true; fm.classList.add('is-dirty'); }
+    function preview(el) {
+      var w = el.closest('[data-pi]');
+      if (!w) { if (/home_title|home_desc/.test(el.name)) $('[data-gp=home]', fm).innerHTML = gPreview(fm.home_title.value, SEO.site, fm.home_desc.value); return; }
+      var i = +w.dataset.pi, p = SEO.pages[i], t = fm['pg-title-' + i], d = fm['pg-desc-' + i];
+      $('[data-gp="' + i + '"]', fm).innerHTML = gPreview(t.value || t.placeholder, p.url, d.value || d.placeholder);
+    }
+    fm.addEventListener('input', function (e) { mark(); counters(fm); if (e.target.name) preview(e.target); });
+    fm.addEventListener('change', mark);
+    fm.addEventListener('click', function (e) {
+      var tg = e.target.closest('[data-act=ptoggle]'); if (!tg) return;
+      var w = tg.closest('[data-pi]'), bd = w.querySelector('.fa-w-bd'), open = bd.hidden;
+      bd.hidden = !open; w.classList.toggle('open', open); seoOpen = open ? +w.dataset.pi : -1;
+    });
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var settings = formVals(fm), pages = SEO.pages.map(function (p, i) { return { id: p.id, title: fm['pg-title-' + i].value, desc: fm['pg-desc-' + i].value, image: fm['pg-image-' + i].value, noindex: fm['pg-noindex-' + i].checked ? 1 : 0 }; });
+      var b = $('[type=submit]', fm); b.disabled = true; b.textContent = 'Saving…';
+      api('seo', 'POST', { settings: settings, pages: pages }).then(function (r) { SEO = r; dirty.seo = false; var y = window.scrollY; drawSeo(v); window.scrollTo(0, y); toast('SEO settings saved'); }).catch(function (er) { b.disabled = false; b.textContent = 'Save SEO settings'; fail(er); });
+    });
+  }
+
+  /* =================== EMAILS & TEXTS =================== */
+  var MSG = null;
+  var PH = [['{first}', 'First name'], ['{name}', 'Full name'], ['{number}', 'Invoice number'], ['{total}', 'Total'], ['{deposit}', 'Deposit'], ['{balance}', 'Balance due'], ['{event}', 'Event type'], ['{date}', 'Event date'], ['{venue}', 'Venue'], ['{link}', 'Invoice link'], ['{business}', 'Business name'], ['{phone}', 'Your phone'], ['{email}', 'Your email']];
+  var SAMPLE = { '{first}': 'Kim', '{last}': 'Rolle', '{name}': 'Kim Rolle', '{number}': 'DJP-2027-0042', '{total}': '$1,450', '{deposit}': '$725', '{balance}': '$725', '{paid}': '$725', '{amount}': '$725', '{event}': 'Wedding', '{date}': 'Saturday, March 20, 2027', '{venue}': 'Baha Mar', '{link}': location.origin + '/invoice/…', '{phone}': '(242) 820-4246', '{email}': 'info@djpayne.live', '{pay_line}': 'Pay a $725 deposit by card to lock in your date, or pay in full.', '{pay_short}': 'A $725 deposit secures your date.', '{paid_line}': 'Your date is secured. Remaining balance: $725.', '{what}': 'New booking request' };
+  function sample(t) { SAMPLE['{business}'] = MSG.business; return String(t || '').replace(/\{[a-z_]+\}/g, function (k) { return SAMPLE[k] != null ? SAMPLE[k] : k; }); }
+  function renderMessages() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>Emails &amp; texts</h1><p>The emails your customers get, and the messages for sending invoices by text or WhatsApp.</p></div></div>' + setNav('messages') + '<div class="fa-loading">Loading…</div>';
+    api('messages').then(function (r) { MSG = r; drawMessages(v); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load: ' + e.message; });
+  }
+  function drawMessages(v) {
+    var st = MSG.settings, d = MSG.defaults;
+    var ph = '<div class="fa-ph"><span class="fa-lbl">Tap to insert:</span>' + PH.map(function (p) { return '<button type="button" class="fa-chip" data-ph="' + p[0] + '" title="' + esc(p[0]) + '">' + esc(p[1]) + '</button>'; }).join('') + '</div>';
+    function tpl(name, label, rows, kind) {
+      return '<div class="fa-tpl" data-tpl="' + name + '" data-kind="' + (kind || 'text') + '"><label class="fa-w-f w2"><span class="fa-lbl">' + esc(label) + ' <button type="button" class="fa-link fa-reset1" data-reset="' + name + '">Reset</button></span>' + (rows ? '<textarea class="fa-in" name="' + name + '" rows="' + rows + '">' + esc(st[name]) + '</textarea>' : '<input class="fa-in" name="' + name + '" value="' + esc(st[name]) + '">') + '</label>' + (kind === 'none' ? '' : '<div class="fa-tpl-pv" data-pv="' + name + '"></div>') + '</div>';
+    }
+    var send = '<section class="fa-card"><h2>Sending email</h2>' +
+      (MSG.smtp ? '<div class="fa-ok-note">✓ ' + esc(MSG.smtp) + ' is connected, so emails go out through your email account.</div>' : '<div class="fa-warn"><b>Emails may not be arriving.</b> Your website sends email by itself, and many inboxes reject or junk that. Install the free <b>FluentSMTP</b> plugin (WordPress → Plugins → Add New) and connect your Gmail, Outlook or hosting mailbox — then send a test below.</div>') +
+      (MSG.last_error ? '<p class="fa-hint" style="color:#ff8a8d">Last email error (' + esc(new Date(MSG.last_error.t * 1000).toLocaleString()) + '): ' + esc(MSG.last_error.m) + '</p>' : '') +
+      '<div class="fa-w-grid">' + txt2('from_name', st.from_name, 'Send emails as (name)', 'Empty = ' + MSG.business, false, MSG.business) + txt2('from_email', st.from_email, 'Send emails from (address)', 'Empty = ' + MSG.site_from + '. Use an address on your own domain, e.g. info@djpayne.live.', false, MSG.site_from) + '</div>' +
+      '<p class="fa-hint">Booking alerts go to <b>' + esc(MSG.notify || '—') + '</b> (change it in Booking form → Business details).</p>' +
+      '<div class="fa-test"><input class="fa-in" type="email" id="fa-testto" value="' + esc(MSG.me) + '" aria-label="Send test to"><button type="button" class="fa-btn" data-act="testmail">Send a test email</button></div></section>';
+    var inv = '<section class="fa-card"><h2>Invoice email</h2><p class="fa-hint">Sent when a customer books online and when you click Email on a booking. The invoice table and a button to pay are added below your text.</p>' + ph +
+      tpl('inv_subject', 'Subject', 0) + tpl('inv_body', 'Message', 7) + tpl('inv_btn', 'Button text', 0, 'none') + '</section>';
+    var pay = '<section class="fa-card"><h2>Payment receipt email</h2><p class="fa-hint">Sent after each payment. Extra: {amount} = amount paid.</p>' + tpl('pay_subject', 'Subject', 0) + tpl('pay_body', 'Message', 5) + tpl('pay_btn', 'Button text', 0, 'none') + '</section>';
+    var alert = '<section class="fa-card"><h2>Booking alert to you</h2>' + tpl('alert_subject', 'Subject', 0) + '<p class="fa-hint">{what} = "New booking request" or "Payment $… (Card)".</p></section>';
+    var texts = '<section class="fa-card"><h2>Text &amp; WhatsApp messages</h2><p class="fa-hint">Used by the Text and WhatsApp buttons on each booking. Keep them short — {link} opens the invoice.</p>' + ph +
+      tpl('sms_invoice', 'Invoice message', 3, 'sms') + tpl('sms_reminder', 'Balance reminder', 3, 'sms') + '</section>';
+    v.innerHTML = '<div class="fa-head"><div><h1>Emails &amp; texts</h1><p>The emails your customers get, and the messages for sending invoices by text or WhatsApp.</p></div></div>' + setNav('messages') +
+      '<form id="fa-msg" class="fa-cards" novalidate>' + send + inv + pay + alert + texts + '<div class="fa-savebar"><span class="fa-dirty">Unsaved changes</span><button class="fa-btn red" type="submit">Save emails &amp; texts</button></div></form>';
+    var fm = $('#fa-msg', v), lastEl = null;
+    function pv() { $$('[data-pv]', fm).forEach(function (p) { var k = p.dataset.pv, val = fm[k].value, kind = p.closest('[data-tpl]').dataset.kind; p.innerHTML = '<small>Preview</small>' + (kind === 'sms' ? '<div class="fa-bubble">' + esc(sample(val)) + '<em>' + sample(val).length + ' characters</em></div>' : '<div>' + esc(sample(val)).replace(/\n/g, '<br>') + '</div>'); }); }
+    pv();
+    function mark() { dirty.msg = true; fm.classList.add('is-dirty'); }
+    fm.addEventListener('focusin', function (e) { if (e.target.matches('[data-tpl] input, [data-tpl] textarea')) lastEl = e.target; });
+    fm.addEventListener('input', function () { mark(); pv(); });
+    fm.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-ph]');
+      if (c) { var sec = c.closest('section'), el = lastEl && sec.contains(lastEl) ? lastEl : sec.querySelector('[data-tpl] textarea, [data-tpl] input'); var a = el.selectionStart != null ? el.selectionStart : el.value.length; el.value = el.value.slice(0, a) + c.dataset.ph + el.value.slice(el.selectionEnd != null ? el.selectionEnd : a); el.focus(); el.setSelectionRange(a + c.dataset.ph.length, a + c.dataset.ph.length); mark(); pv(); return; }
+      var rs = e.target.closest('[data-reset]'); if (rs) { e.preventDefault(); fm[rs.dataset.reset].value = d[rs.dataset.reset]; mark(); pv(); return; }
+      var t = e.target.closest('[data-act=testmail]');
+      if (t) { t.disabled = true; t.textContent = 'Sending…'; api('messages/test', 'POST', { to: $('#fa-testto', v).value.trim() }).then(function (r) { toast(r.message); }).catch(function (er) { toast(er.message, true); api('messages').then(function (r) { MSG.last_error = r.last_error; }); }).then(function () { t.disabled = false; t.textContent = 'Send a test email'; }); }
+    });
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault(); var b = $('[type=submit]', fm); b.disabled = true; b.textContent = 'Saving…';
+      api('messages', 'POST', { settings: formVals(fm) }).then(function (r) { MSG = r; dirty.msg = false; BK = null; var y = window.scrollY; drawMessages(v); window.scrollTo(0, y); toast('Emails & texts saved'); }).catch(function (er) { b.disabled = false; b.textContent = 'Save emails & texts'; fail(er); });
+    });
+  }
+
   /* =================== SETTINGS =================== */
   var SITE = null, openW = '', wTab = 'content', wPage = {};
   var URL_HINT = 'Shortcuts: {book} booking page · {tel} phone · {youtube} · {home}/services/';
@@ -706,7 +940,7 @@
     if (!SITE.available) widgets = '<section class="fa-card"><h2>Website widgets</h2><p>' + esc(SITE.message || 'Website widgets need the DJ Payne Live theme.') + '</p></section>';
     else widgets = '<section class="fa-w-wrap"><div class="fa-w-head"><div><h2>Website widgets <small>A–Z</small></h2><p class="fa-hint">Every section of the website. Open one to change its content, or its Advanced settings (show/hide, phones, spacing, colours, custom CSS).</p></div><input class="fa-in" data-f="wq" placeholder="Find a widget…" value="' + esc(view.wq || '') + '"></div><div class="fa-w-list-all">' +
       SITE.sections.map(function (sec) { return widgetHTML(sec); }).join('') + '</div></section>';
-    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + menuCard + widgets;
+    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + setNav('settings') + menuCard + widgets;
     filterW(v);
     bindSettings(v);
   }

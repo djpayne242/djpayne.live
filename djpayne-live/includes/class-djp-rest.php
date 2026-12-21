@@ -98,6 +98,9 @@ class DJP_REST {
 		if (DJP_Settings::get('f_venue') && DJP_Settings::get('f_address_req') && $event['address'] === '') $errors['address'] = 'Enter the event address.';
 		$items = self::items($p['items'] ?? []);
 		if (!$items) $errors['items'] = 'Choose at least one package, service or add-on.';
+		if (!$errors && class_exists('DJP_Security') && DJP_Security::spam('booking', $client['first'] . ' ' . $client['last'] . "\n" . $event['venue'] . "\n" . $event['notes'], $client['email'])) {
+			return new WP_Error('djp_spam', 'Sorry, your booking looks like spam to our filter. Please remove any links from the notes, or call us to book.', ['status' => 400]);
+		}
 		if ($errors) return new WP_Error('djp_invalid', reset($errors), ['status' => 422, 'fields' => $errors]);
 
 		if ($needAccount) {
