@@ -493,3 +493,11 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
 .fa-iv-ck,.fa-sw,.fa-seg label,.fa-team-type label{position:relative}
 .fa-iv-ck input,.fa-sw input,.fa-seg input{left:0;top:0;margin:0}
 .fa-modal{overflow:clip}
+
+/* 1.9.3: Team — Add a DJ / Add an MC / host side by side */
+.fa-team-forms{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.fa-team-forms .fa-card{margin:0}
+.fa-team-forms h2{display:flex;align-items:center;gap:10px;font-size:24px;margin-bottom:14px}
+.fa-team-ic{font-size:22px;line-height:1}
+.fa-av.host{background:linear-gradient(135deg,#ff5a5f,#7a0f14)}
+@media (max-width:900px){.fa-team-forms{grid-template-columns:1fr}}

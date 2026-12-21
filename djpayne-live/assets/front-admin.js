@@ -422,33 +422,40 @@
   /* =================== TEAM =================== */
   function renderTeam() {
     var v = freshView();
-    v.innerHTML = '<div class="fa-head"><div><h1>Team</h1><p>DJs and hosts can log in to DJ Admin to see bookings and customers and record payments. Only admins can change products, the booking form, the FAQ, settings and the team.</p></div></div>' +
-      '<form class="fa-card fa-team-add" novalidate><div class="fa-seg fa-team-type" role="radiogroup" aria-label="Add a DJ or a host"><label><input type="radio" name="type" value="dj" checked><span>🎧 Add a DJ</span></label><label><input type="radio" name="type" value="host"><span>🎤 Add a host</span></label></div><div class="fa-grid"><label>First name<input class="fa-in" name="first" required></label><label>Last name<input class="fa-in" name="last"></label><label class="w2">Email<input class="fa-in" type="email" name="email" required><small>They get an email with a link to set their password. DJs and hosts can see bookings and customers and record payments.</small></label></div><p style="margin:14px 0 0"><button class="fa-btn red" type="submit">Add DJ</button></p></form>' +
+    function addForm(type, icon, title, btn, hint) {
+      return '<form class="fa-card fa-team-add" data-type="' + type + '" novalidate><h2><span class="fa-team-ic" aria-hidden="true">' + icon + '</span>' + title + '</h2><div class="fa-grid"><label>First name<input class="fa-in" name="first" required></label><label>Last name<input class="fa-in" name="last"></label><label class="w2">Email<input class="fa-in" type="email" name="email" required><small>' + hint + '</small></label></div><p style="margin:14px 0 0"><button class="fa-btn red" type="submit" data-l="' + btn + '">' + btn + '</button></p></form>';
+    }
+    v.innerHTML = '<div class="fa-head"><div><h1>Team</h1><p>DJs and MCs / hosts can log in to DJ Admin to see bookings and customers and record payments. Only admins can change products, the booking form, the FAQ, settings and the team.</p></div></div>' +
+      '<div class="fa-team-forms">' +
+      addForm('dj', '🎧', 'Add a DJ', 'Add DJ', 'They get an email with a link to set their password.') +
+      addForm('host', '🎤', 'Add an MC / host', 'Add MC / host', 'They get an email with a link to set their password.') +
+      '</div>' +
       '<h2 class="fa-h2">People who can open DJ Admin</h2><div class="fa-chips fa-team-f"></div><div class="fa-list" id="fa-team"><div class="fa-loading">Loading…</div></div>';
+    var LBL = { Admin: 'Admin', DJ: '🎧 DJ', Host: '🎤 MC / Host' };
     function draw(team) {
+      var order = { Admin: 0, DJ: 1, Host: 2 };
+      team.sort(function (a, b) { return (order[a.role] - order[b.role]) || String(a.name).localeCompare(b.name); });
       $('#fa-team').innerHTML = team.map(function (u) {
-        return '<div class="fa-row" data-id="' + u.id + '"><span class="fa-av">' + esc((u.first || u.name || '?').charAt(0).toUpperCase()) + '</span><div class="fa-row-main" style="cursor:default"><b>' + esc(u.name) + ' <span class="fa-tag ' + (u.role === 'Admin' ? 'red' : u.role === 'Host' ? 'host' : 'ok') + '">' + (u.role === 'Host' ? '🎤 Host' : u.role === 'DJ' ? '🎧 DJ' : u.role) + '</span>' + (u.me ? ' <span class="fa-tag">You</span>' : '') + '</b><span class="fa-meta"><span>' + esc(u.email) + '</span></span></div>' +
+        return '<div class="fa-row" data-id="' + u.id + '"><span class="fa-av' + (u.role === 'Host' ? ' host' : '') + '">' + esc((u.first || u.name || '?').charAt(0).toUpperCase()) + '</span><div class="fa-row-main" style="cursor:default"><b>' + esc(u.name) + ' <span class="fa-tag ' + (u.role === 'Admin' ? 'red' : u.role === 'Host' ? 'host' : 'ok') + '">' + (LBL[u.role] || u.role) + '</span>' + (u.me ? ' <span class="fa-tag">You</span>' : '') + '</b><span class="fa-meta"><span>' + esc(u.email) + '</span></span></div>' +
           (u.role !== 'Admin' ? '<button type="button" class="fa-btn sm danger" data-act="rm">Remove access</button>' : '') + '</div>';
       }).join('') || '<div class="fa-empty">No one yet.</div>';
       var n = function (r) { return team.filter(function (u) { return u.role === r; }).length; };
-      $('.fa-team-f', v).innerHTML = '<span class="fa-chip">Admins <em>' + n('Admin') + '</em></span><span class="fa-chip">DJs <em>' + n('DJ') + '</em></span><span class="fa-chip">Hosts <em>' + n('Host') + '</em></span>';
+      $('.fa-team-f', v).innerHTML = '<span class="fa-chip">Admins <em>' + n('Admin') + '</em></span><span class="fa-chip">DJs <em>' + n('DJ') + '</em></span><span class="fa-chip">MCs / hosts <em>' + n('Host') + '</em></span>';
     }
     var team = [];
     api('team').then(function (r) { team = r.team; draw(team); }).catch(fail);
-    var f = $('.fa-team-add', v);
-    function typ() { return f.querySelector('[name=type]:checked').value; }
-    f.addEventListener('change', function (e) { if (e.target.name === 'type') { var h = typ() === 'host'; $('[type=submit]', f).textContent = h ? 'Add host' : 'Add DJ'; f.first.placeholder = h ? 'e.g. the MC\'s first name' : ''; } });
-    f.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var btn = $('[type=submit]', f); btn.disabled = true; btn.textContent = 'Adding…';
-      var ty = typ();
-      api('team', 'POST', { first: f.first.value.trim(), last: f.last.value.trim(), email: f.email.value.trim(), type: ty }).then(function (r) { toast(r.message); f.reset(); team = team.filter(function (x) { return x.id !== r.member.id; }).concat([r.member]); draw(team); CU = null; })
-        .catch(fail).then(function () { btn.disabled = false; btn.textContent = typ() === 'host' ? 'Add host' : 'Add DJ'; });
+    $$('.fa-team-add', v).forEach(function (f) {
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = $('[type=submit]', f); btn.disabled = true; btn.textContent = 'Adding…';
+        api('team', 'POST', { first: f.first.value.trim(), last: f.last.value.trim(), email: f.email.value.trim(), type: f.dataset.type }).then(function (r) { toast(r.message); f.reset(); team = team.filter(function (x) { return x.id !== r.member.id; }).concat([r.member]); draw(team); CU = null; })
+          .catch(fail).then(function () { btn.disabled = false; btn.textContent = btn.dataset.l; });
+      });
     });
     v.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act=rm]'); if (!b) return;
       var id = +b.closest('.fa-row').dataset.id, u = team.filter(function (x) { return x.id === id; })[0];
-      if (!confirm('Remove DJ Admin access for ' + u.name + ' (' + u.role + ')? Their login becomes a normal customer account.')) return;
+      if (!confirm('Remove DJ Admin access for ' + u.name + ' (' + (u.role === 'Host' ? 'MC / host' : u.role) + ')? Their login becomes a normal customer account.')) return;
       api('team/' + id, 'DELETE').then(function () { toast(u.name + ' no longer has DJ Admin access'); team = team.filter(function (x) { return x.id !== id; }); draw(team); CU = null; }).catch(fail);
     });
   }

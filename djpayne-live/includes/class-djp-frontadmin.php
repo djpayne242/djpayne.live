@@ -419,7 +419,7 @@ class DJP_FrontAdmin {
 	public static function team_add(WP_REST_Request $req) {
 		$p = $req->get_json_params();
 		$first = sanitize_text_field($p['first'] ?? ''); $last = sanitize_text_field($p['last'] ?? ''); $email = sanitize_email($p['email'] ?? '');
-		$type = ($p['type'] ?? '') === 'host' ? 'host' : 'dj'; $who = $type === 'host' ? 'host' : 'DJ';
+		$type = ($p['type'] ?? '') === 'host' ? 'host' : 'dj'; $who = $type === 'host' ? 'MC / host' : 'DJ';
 		if ($first === '') return self::err('Enter the ' . $who . '\'s first name.');
 		if (!is_email($email)) return self::err('Enter a valid email.');
 		$u = get_user_by('email', $email);
