@@ -129,6 +129,7 @@ class DJL_W_Hero extends DJL_El_Base { protected $djl = 'hero'; }
 class DJL_W_Ticker extends DJL_El_Base { protected $djl = 'ticker'; }
 class DJL_W_Intro extends DJL_El_Base { protected $djl = 'intro'; }
 class DJL_W_Packages extends DJL_El_Base { protected $djl = 'packages'; }
+class DJL_W_Calendar extends DJL_El_Base { protected $djl = 'calendar'; }
 class DJL_W_Services extends DJL_El_Base { protected $djl = 'services'; }
 class DJL_W_How extends DJL_El_Base { protected $djl = 'how'; }
 class DJL_W_Why extends DJL_El_Base { protected $djl = 'why'; }

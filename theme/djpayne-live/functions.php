@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.9.1');
+define('DJL_VER', '1.10.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {

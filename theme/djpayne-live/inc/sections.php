@@ -55,6 +55,13 @@ function djl_section_defs() {
 			'text' => ['Text', 'textarea', 'Every package includes set-up, breakdown and a planning call. Need something different? Build your own when you book.'],
 			'bg' => ['Background', 'select', 'plain', ['plain' => 'Plain', 'alt' => 'Tinted']],
 		]],
+		'calendar' => ['title' => 'Booking calendar', 'icon' => 'eicon-calendar', 'cz' => true, 'desc' => 'Your bookings as a calendar for guests — open dates in green, unpaid invoices in yellow, booked in red. Only times are shown, never names.', 'fields' => [
+			'kicker' => ['Small heading', 'text', 'Availability'],
+			'title' => ['Headline (*stars* = red words)', 'html', 'Check your *date.*'],
+			'text' => ['Text', 'textarea', 'Green dates are open, yellow are held by an invoice that isn\'t paid yet, red are booked. Tap a date to see the times — then book it in a minute.'],
+			'months' => ['How many months ahead', 'number', 12],
+			'bg' => ['Background', 'select', 'alt', ['plain' => 'Plain', 'alt' => 'Tinted']],
+		]],
 		'services' => ['title' => 'Services & add-ons', 'icon' => 'eicon-gallery-grid', 'cz' => true, 'desc' => 'Cards come from DJ Admin → Products & packages.', 'fields' => [
 			'kicker' => ['Small heading', 'text', 'Services & add-ons'],
 			'title' => ['Headline (*stars* = red words)', 'html', 'Everything for the <em>perfect night.</em>'],
@@ -314,6 +321,13 @@ function djl_sec_packages($v) {
 	echo '<section class="sec' . ($v['bg'] === 'alt' ? ' sec-alt' : '') . '" id="packages"><div class="wrap">';
 	djl_head($v, false, $v['text'] !== '' ? '<p>' . esc_html(djl_t($v['text'])) . '</p>' : '');
 	echo '<div class="reveal">' . djl_sc('[djp_packages]') . '</div></div></section>';
+}
+
+function djl_sec_calendar($v) {
+	if (!shortcode_exists('djp_calendar')) return;
+	echo '<section class="sec' . ($v['bg'] === 'alt' ? ' sec-alt' : '') . '" id="availability"><div class="wrap">';
+	djl_head($v, false, $v['text'] !== '' ? '<p>' . esc_html(djl_t($v['text'])) . '</p>' : '');
+	echo '<div class="reveal">' . do_shortcode('[djp_calendar months="' . max(1, min(24, (int) $v['months'])) . '"]') . '</div></div></section>';
 }
 
 function djl_sec_services($v) {

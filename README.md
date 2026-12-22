@@ -2,6 +2,11 @@
 
 The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** for packages, online booking, instant invoices, credit-card payment through WooCommerce, and the front-end admin page.
 
+## 1.10.0 — Booking calendar
+- New **Booking calendar** section right under Packages on the home page (also a shortcode `[djp_calendar]`, an Elementor widget and a Customizer section).
+- Green = open, yellow = held by an invoice that isn't paid yet, red = booked (deposit or paid) or a day you blocked. Guests only see times, never names, venues or prices.
+- Tap a date to see its time slots; open dates have a **Book this date** button that opens the booking form with that date filled in.
+
 ## Downloads (latest release)
 | File | What it is | Where to upload |
 |---|---|---|

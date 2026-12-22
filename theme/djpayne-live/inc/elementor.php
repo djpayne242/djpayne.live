@@ -13,7 +13,7 @@ function djl_el_active() { return did_action('elementor/loaded') && class_exists
 /** Widget classes keyed by section. */
 function djl_el_widget_classes() {
 	return [
-		'hero' => 'DJL_W_Hero', 'ticker' => 'DJL_W_Ticker', 'intro' => 'DJL_W_Intro', 'packages' => 'DJL_W_Packages', 'services' => 'DJL_W_Services',
+		'hero' => 'DJL_W_Hero', 'ticker' => 'DJL_W_Ticker', 'intro' => 'DJL_W_Intro', 'packages' => 'DJL_W_Packages', 'calendar' => 'DJL_W_Calendar', 'services' => 'DJL_W_Services',
 		'how' => 'DJL_W_How', 'why' => 'DJL_W_Why', 'team' => 'DJL_W_Team', 'mixes' => 'DJL_W_Mixes', 'gallery' => 'DJL_W_Gallery', 'contact' => 'DJL_W_Contact',
 		'cta' => 'DJL_W_Cta', 'footer' => 'DJL_W_Footer', 'page_hero' => 'DJL_W_Page_Hero', 'booking' => 'DJL_W_Booking', 'faq' => 'DJL_W_Faq',
 		'about_story' => 'DJL_W_About_Story', 'values' => 'DJL_W_Values', 'contact_form' => 'DJL_W_Contact_Form', 'map' => 'DJL_W_Map',
@@ -121,7 +121,7 @@ function djl_el_row($sec, $vals = []) {
 function djl_el_layouts($raw = false) {
 	$I = 'djl_img';
 	$L = [
-		'home' => [['hero'], ['ticker'], ['intro'], ['packages'], ['services'], ['how'], ['why'], ['team'], ['mixes'], ['gallery'], ['contact']],
+		'home' => [['hero'], ['ticker'], ['intro'], ['packages'], ['calendar'], ['services'], ['how'], ['why'], ['team'], ['mixes'], ['gallery'], ['contact']],
 		'services' => [
 			['page_hero', ['image' => $I('hero/hero-crowd.jpg'), 'kicker' => 'Transparent pricing', 'title' => 'Packages &amp; <em>services</em>', 'lead' => 'Choose a curated package or build your own. Every price is shown up front — book online and get your invoice instantly.']],
 			['packages', ['kicker' => 'Packages', 'title' => 'Signature <em>packages.</em>', 'text' => 'Extra hours on the night are billed at the hourly rate shown on each package.', 'bg' => 'plain']],
@@ -276,3 +276,25 @@ add_action('wp_loaded', function () {
 		update_option('djl_el_home_fix_done', $id);
 	}
 }, 20);
+
+/* 1.10 — one time: put the Booking calendar right under Packages on an Elementor-built home page. */
+add_action('wp_loaded', function () {
+	if (get_option('djl_cal_home_v1') || !djl_el_active()) return;
+	update_option('djl_cal_home_v1', time());
+	$id = (int) get_option('page_on_front');
+	if (!$id || get_post_meta($id, '_elementor_edit_mode', true) !== 'builder') return;
+	$raw = get_post_meta($id, '_elementor_data', true);
+	$rows = is_array($raw) ? $raw : json_decode((string) $raw, true);
+	if (!is_array($rows)) return;
+	$json = wp_json_encode($rows);
+	if (strpos($json, '"djl-calendar"') !== false || strpos($json, '"djl-packages"') === false) return;
+	$out = [];
+	foreach ($rows as $row) {
+		$out[] = $row;
+		if (strpos(wp_json_encode($row), '"djl-packages"') !== false) $out[] = djl_el_row('calendar');
+	}
+	update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($out)));
+	delete_post_meta($id, '_elementor_css');
+	\Elementor\Plugin::$instance->files_manager->clear_cache();
+	do_action('litespeed_purge_all');
+}, 25);

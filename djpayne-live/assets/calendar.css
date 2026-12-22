@@ -1,0 +1,70 @@
+/* DJ Payne Live — availability calendar */
+.djp-cal{--c-open:#22c55e;--c-pend:#facc15;--c-book:#e31b23;--c-bg:#121214;--c-card:#18181b;--c-line:rgba(255,255,255,.08);--c-ink:#f5f3ef;--c-mut:#9b978f;
+ max-width:1100px;margin:0 auto;background:var(--c-bg);border:1px solid var(--c-line);border-radius:22px;padding:22px;color:var(--c-ink);font-family:inherit;transition:opacity .2s}
+.djp-cal.is-busy{opacity:.55}
+.djp-cal-load{padding:40px;text-align:center;color:var(--c-mut)}
+.djp-cal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.djp-cal-hd h3{margin:0;font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.02em;font-size:clamp(24px,3vw,34px)}
+.c-nav{width:46px;height:46px;border-radius:50%;border:1px solid var(--c-line);background:var(--c-card);color:var(--c-ink);font-size:26px;line-height:1;cursor:pointer}
+.c-nav:hover:not(:disabled){border-color:var(--c-book);color:#fff}
+.c-nav:disabled{opacity:.3;cursor:default}
+.djp-cal-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 14px;font-size:13.5px;color:var(--c-mut)}
+.djp-cal-legend span{display:inline-flex;align-items:center;gap:7px}
+.djp-cal-legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.l-open{background:var(--c-open)}.l-pending{background:var(--c-pend)}.l-booked{background:var(--c-book)}
+.djp-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.c-dow{font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--c-mut);text-align:center;padding:4px 0}
+.c-day{position:relative;min-height:86px;border-radius:12px;border:1px solid var(--c-line);background:var(--c-card);color:var(--c-ink);padding:8px 8px 7px;text-align:left;display:flex;flex-direction:column;gap:2px;cursor:pointer;font:inherit;transition:transform .12s,border-color .12s,box-shadow .12s;overflow:hidden}
+.c-day b{font-size:16px;font-weight:800;line-height:1}
+.c-day .c-st{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1.2}
+.c-times{display:flex;flex-wrap:wrap;gap:3px;margin-top:auto}
+.c-times i{font-style:normal;font-size:10.5px;font-weight:700;padding:2px 5px;border-radius:5px;background:rgba(0,0,0,.35);white-space:nowrap}
+.c-day:not(:disabled):hover{transform:translateY(-2px)}
+.c-day.d-open{border-color:rgba(34,197,94,.45);background:linear-gradient(180deg,rgba(34,197,94,.16),rgba(34,197,94,.05))}
+.c-day.d-open .c-st{color:#4ade80}
+.c-day.d-pending{border-color:rgba(250,204,21,.6);background:linear-gradient(180deg,rgba(250,204,21,.22),rgba(250,204,21,.07))}
+.c-day.d-pending .c-st{color:#fde047}
+.c-day.d-booked{border-color:rgba(227,27,35,.7);background:linear-gradient(180deg,rgba(227,27,35,.35),rgba(227,27,35,.12))}
+.c-day.d-booked .c-st{color:#ff8a8d}
+.c-day.d-part{border-color:rgba(227,27,35,.5);background:linear-gradient(135deg,rgba(227,27,35,.25) 50%,rgba(34,197,94,.14) 50%)}
+.c-day.d-part .c-st{color:#ffb3b5}
+.c-day.d-past{opacity:.28;cursor:default}
+.c-day.d-soon{opacity:.6}
+.c-day.d-soon .c-st{color:var(--c-mut)}
+.c-day.is-today{box-shadow:inset 0 0 0 2px #fff}
+.c-day.is-sel{box-shadow:0 0 0 3px #fff;z-index:1}
+.c-pad{min-height:0}
+.djp-cal-info{margin-top:14px}
+.c-hint{margin:0;color:var(--c-mut);text-align:center;font-size:14px}
+.c-sel{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 18px;border-radius:14px;border:1px solid var(--c-line);background:var(--c-card);border-left:5px solid var(--c-mut)}
+.c-sel.d-open{border-left-color:var(--c-open)}.c-sel.d-pending{border-left-color:var(--c-pend)}.c-sel.d-booked,.c-sel.d-part{border-left-color:var(--c-book)}
+.c-sel b{font-size:16px}
+.c-sel p{margin:2px 0 0;color:var(--c-mut);font-size:14px}
+.c-sel ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.c-sel li{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.05)}
+.c-sel li i{width:9px;height:9px;border-radius:50%}
+.c-sel li.t-booked i{background:var(--c-book)}.c-sel li.t-pending i{background:var(--c-pend)}
+.c-sel li em{font-style:normal;font-weight:600;color:var(--c-mut);font-size:12px}
+.c-book{display:inline-flex;align-items:center;justify-content:center;background:var(--c-book);color:#fff!important;text-decoration:none;font-weight:800;font-size:14px;padding:13px 22px;border-radius:999px;box-shadow:0 10px 24px rgba(227,27,35,.35);white-space:nowrap}
+.c-book:hover{background:#f2262e}
+/* day mode */
+html[data-theme=light] .djp-cal{--c-bg:#fff;--c-card:#f6f4f0;--c-line:rgba(0,0,0,.1);--c-ink:#141414;--c-mut:#6b665e}
+html[data-theme=light] .c-times i{background:rgba(255,255,255,.7)}
+html[data-theme=light] .c-day.d-open .c-st{color:#15803d}
+html[data-theme=light] .c-day.d-pending .c-st{color:#a16207}
+html[data-theme=light] .c-day.d-booked .c-st{color:#b91c1c}
+html[data-theme=light] .c-day.is-today{box-shadow:inset 0 0 0 2px #141414}
+html[data-theme=light] .c-day.is-sel{box-shadow:0 0 0 3px #141414}
+@media (max-width:700px){
+ .djp-cal{padding:14px 10px;border-radius:16px}
+ .djp-cal-grid{gap:4px}
+ .c-day{min-height:58px;padding:6px 4px;align-items:center;text-align:center;border-radius:9px}
+ .c-day b{font-size:15px}
+ .c-day .c-st,.c-times{display:none}
+ .c-day:not(.d-past):not(.d-soon)::after{content:"";width:7px;height:7px;border-radius:50%;margin-top:auto;background:currentColor}
+ .c-day.d-open::after{color:var(--c-open)}.c-day.d-pending::after{color:var(--c-pend)}.c-day.d-booked::after,.c-day.d-part::after{color:var(--c-book)}
+ .c-dow{font-size:10px;letter-spacing:.06em}
+ .djp-cal-legend{font-size:12.5px;gap:6px 12px}
+ .c-sel{padding:14px}
+ .c-book{width:100%}
+}
