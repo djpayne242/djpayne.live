@@ -27,7 +27,7 @@ class DJP_Messages {
 
 	public static function init() {
 		add_filter('wp_mail_from', function ($f) { $e = self::get('from_email'); return is_email($e) ? $e : $f; }, 20);
-		add_filter('wp_mail_from_name', function ($n) { $v = self::get('from_name'); return $v !== '' ? $v : (class_exists('DJP_Settings') ? DJP_Settings::get('business_name') : $n); }, 20);
+		add_filter('wp_mail_from_name', function ($n) { if (DJP_Emails::$as !== '') return DJP_Emails::$as; $v = self::get('from_name'); return $v !== '' ? $v : (class_exists('DJP_Settings') ? DJP_Settings::get('business_name') : $n); }, 20);
 		add_action('wp_mail_failed', function ($e) { update_option('djp_mail_error', ['t' => time(), 'm' => $e->get_error_message()], false); });
 	}
 
@@ -46,7 +46,7 @@ class DJP_Messages {
 
 	/** Placeholder values for one booking. */
 	public static function vars($b, $extra = []) {
-		$s = DJP_Settings::all();
+		$br = DJP_Issuers::brand($b);
 		$e = $b['event'] ?? [];
 		$q = $b['quote'];
 		$dep = $q['deposit'] < $q['total'] && ($b['paid'] ?? 0) <= 0;
@@ -55,9 +55,9 @@ class DJP_Messages {
 			'first' => $b['client']['first'] ?? '', 'last' => $b['client']['last'] ?? '', 'name' => trim(($b['client']['first'] ?? '') . ' ' . ($b['client']['last'] ?? '')),
 			'number' => $b['number'], 'total' => djp_money($q['total']), 'deposit' => djp_money($q['deposit']), 'balance' => djp_money($b['balance']), 'paid' => djp_money($b['paid'] ?? 0),
 			'event' => $e['type'] ?? 'event', 'date' => $date, 'venue' => $e['venue'] ?? '',
-			'link' => DJP_Bookings::invoice_url($b), 'business' => $s['business_name'], 'phone' => $s['business_phone'], 'email' => $s['business_email'],
-			'pay_line' => $dep ? 'Pay a ' . djp_money($q['deposit']) . ' deposit by card to lock in your date, or pay in full.' : (($b['balance'] ?? 0) > 0 ? 'You can pay securely by card using the button below.' : 'This invoice is paid in full — thank you!'),
-			'pay_short' => $dep ? 'A ' . djp_money($q['deposit']) . ' deposit secures your date.' : '',
+			'link' => DJP_Bookings::invoice_url($b), 'business' => $br['name'], 'phone' => $br['phone'], 'email' => $br['email'], 'contact' => $br['phone'] ?: $br['email'],
+			'pay_line' => !$br['card'] ? ($dep ? 'A ' . djp_money($q['deposit']) . ' deposit secures your booking — bank transfer details are on your invoice, or pay in full.' : (($b['balance'] ?? 0) > 0 ? 'Bank transfer details are on your invoice.' : 'This invoice is paid in full — thank you!')) : ($dep ? 'Pay a ' . djp_money($q['deposit']) . ' deposit by card to lock in your date, or pay in full.' : (($b['balance'] ?? 0) > 0 ? 'You can pay securely by card using the button below.' : 'This invoice is paid in full — thank you!')),
+			'pay_short' => $dep ? 'A ' . djp_money($q['deposit']) . ' deposit secures your ' . ($br['own'] ? 'date.' : 'booking.') : '',
 		];
 		return array_merge($v, $extra);
 	}
@@ -69,7 +69,22 @@ class DJP_Messages {
 		$h = nl2br(esc_html(self::fill($tpl, $vars)));
 		return make_clickable($h);
 	}
-	public static function text($key, $b, $extra = []) { return self::fill(self::get($key), self::vars($b, $extra)); }
+	public static function text($key, $b, $extra = []) { return self::fill(self::tpl($key, $b), self::vars($b, $extra)); }
+	/** Templates for invoices made for others: neutral wording, nothing about you. */
+	public static function tpl($key, $b) {
+		if (!DJP_Issuers::is_other($b)) return self::get($key);
+		$n = [
+			'inv_subject' => 'Invoice {number} from {business}',
+			'inv_body' => "Hi {first},\n\nYour invoice {number} from {business} for {total} is ready.\n\n{pay_line}\n\nAny questions? Contact {business} at {contact}.",
+			'inv_btn' => 'View invoice',
+			'pay_subject' => 'Payment received — {number}',
+			'pay_body' => "Hi {first},\n\nWe received your payment of {amount}. {paid_line}\n\nThank you!",
+			'pay_btn' => 'View receipt',
+			'sms_invoice' => "Hi {first}, it's {business}. Your invoice {number} for {total} is ready. {pay_short} View it here: {link}",
+			'sms_reminder' => "Hi {first}, a friendly reminder from {business}: your balance of {balance} on invoice {number} is due. View it here: {link}",
+		];
+		return $n[$key] ?? self::get($key);
+	}
 
 	/** Digits for WhatsApp (adds country code 1 for 10-digit Bahamas / North American numbers). */
 	public static function wa_number($phone) {

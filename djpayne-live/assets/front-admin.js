@@ -121,13 +121,22 @@
         var minH = it.kind === 'package' ? Math.max(1, +it.included_hours) : Math.max(1, +it.min_hours || 1);
         var ctl = hourly ? '<label class="fa-iv-n"><span>Hours</span><input class="fa-in" type="number" inputmode="numeric" min="' + minH + '" max="24" step="1" data-h="' + it.id + '" value="' + esc(p && p.hours ? p.hours : '') + '" placeholder="Auto"></label>'
           : (+it.max_qty > 1 ? '<label class="fa-iv-n"><span>Qty</span><input class="fa-in" type="number" inputmode="numeric" min="1" max="' + (+it.max_qty) + '" step="1" data-q="' + it.id + '" value="' + (p ? p.qty : 1) + '"></label>' : '');
-        return '<div class="fa-iv-it' + (on ? ' on' : '') + '"><label class="fa-iv-ck"><input type="checkbox" data-it="' + it.id + '" data-kind="' + it.kind + '"' + (on ? ' checked' : '') + '><i></i><span><b>' + esc(it.title) + (it.active ? '' : ' (hidden)') + '</b><small>' + esc(priceLabel(it)) + '</small></span></label>' + ctl + '</div>';
+        var pv = p && p.price != null ? p.price : '', xv = p && p.xrate != null ? p.xrate : '';
+        var pr = B.owner ? '<div class="fa-iv-pr"><label class="fa-iv-n"><span>' + (it.kind === 'package' ? 'Price' : (it.unit === 'hour' ? 'Rate / hr' : 'Price each')) + '</span><span class="fa-iv-money"><i>' + esc(S.currency || '$') + '</i><input class="fa-in" type="number" inputmode="decimal" min="0" step="0.01" data-p="' + it.id + '" value="' + esc(pv) + '" placeholder="' + esc(num(it.price)) + '" aria-label="Price for ' + esc(it.title) + '"></span></label>' +
+          (it.kind === 'package' && +it.extra_hour > 0 ? '<label class="fa-iv-n"><span>Extra hr</span><span class="fa-iv-money"><i>' + esc(S.currency || '$') + '</i><input class="fa-in" type="number" inputmode="decimal" min="0" step="0.01" data-x="' + it.id + '" value="' + esc(xv) + '" placeholder="' + esc(num(it.extra_hour)) + '" aria-label="Extra hour rate for ' + esc(it.title) + '"></span></label>' : '') +
+          '<button type="button" class="fa-iv-reset" data-preset="' + it.id + '"' + (pv === '' && xv === '' ? ' hidden' : '') + '>Use list price</button></div>' : '';
+        return '<div class="fa-iv-it' + (on ? ' on' : '') + (pv !== '' || xv !== '' ? ' priced' : '') + '"><label class="fa-iv-ck"><input type="checkbox" data-it="' + it.id + '" data-kind="' + it.kind + '"' + (on ? ' checked' : '') + '><i></i><span><b>' + esc(it.title) + (it.active ? '' : ' (hidden)') + '</b><small>' + esc(priceLabel(it)) + '</small></span></label>' + ctl + pr + '</div>';
       }).join('') + '</div>';
     }).join('');
     var clRow = function (cl) { cl = cl || {}; return '<div class="fa-iv-cl"><input class="fa-in" data-cl="label" placeholder="e.g. Travel to Paradise Island" value="' + esc(cl.label || '') + '" aria-label="Description"><input class="fa-in" data-cl="qty" type="number" inputmode="decimal" min="0.5" step="0.5" value="' + esc(cl.qty || 1) + '" aria-label="Qty"><input class="fa-in" data-cl="price" type="number" inputmode="decimal" step="0.01" placeholder="Price" value="' + esc(cl.price != null ? cl.price : '') + '" aria-label="Price"><button type="button" class="fa-x" data-act="rmcl" aria-label="Remove line">×</button></div>'; };
     var cust = (o.custom || []);
+    var ISS = S.issuers || [], curIss = b && b.issuer ? b.issuer : null;
+    var fromCard = !B.owner ? '' : '<div class="fa-card fa-iv-from"><h3>Invoice from</h3>' + (b
+        ? '<p class="fa-iv-fromv">' + (curIss ? '<b>' + esc(curIss.name) + '</b> <span class="fa-tag oth">For others</span><small class="fa-hint">Only their details are on this invoice.</small>' : '<b>' + esc((S.settings || {}).business_name || 'You') + '</b> <small class="fa-hint">(you)</small>') + '</p>'
+        : '<div class="fa-iv-fromrow"><select class="fa-in" name="issuer"><option value="">' + esc((S.settings || {}).business_name || 'Me') + ' (me)</option>' + ISS.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select><button type="button" class="fa-btn sm ghost" data-act="manageiss">' + (ISS.length ? 'Manage profiles' : '+ Add someone to invoice for') + '</button></div>' +
+          '<p class="fa-hint fa-iv-fromhint">Choose someone else to send this invoice <b>from them</b> — their name, logo, contact details and bank accounts, with nothing of yours. Only admins can do this.</p>') + '</div>';
     var body = '<div class="fa-iv">' +
-      '<div class="fa-iv-main">' +
+      '<div class="fa-iv-main">' + fromCard +
         '<div class="fa-card"><h3>Client</h3>' +
           (b ? '' : '<label class="fa-iv-f fa-iv-find"><span class="fa-lbl">Existing customer? Start typing a name or email</span><input class="fa-in" data-f="find" list="fa-iv-people" placeholder="Search customers…" autocomplete="off"><datalist id="fa-iv-people"></datalist></label>') +
           '<div class="fa-iv-g2">' + fld('first', 'First name *', c.first, 'text', 'autocomplete="off"') + fld('last', 'Last name', c.last) + fld('email', 'Email *', c.email, 'email', 'autocomplete="off"') + fld('phone', 'Phone', c.phone, 'tel') + '</div></div>' +
@@ -136,7 +145,7 @@
           fld('date', 'Date', e.date, 'date') + fld('start', 'Start time', e.start, 'time', 'step="900"') + fld('end', 'End time', e.end, 'time', 'step="900"') +
           fld('guests', 'Guests', e.guests, 'number', 'min="0" inputmode="numeric"') + fld('venue', 'Venue', e.venue) + fld('address', 'Address', e.address) + fld('city', 'City / Island', e.city) +
           '<label class="fa-iv-f w2"><span class="fa-lbl">Notes (shown on the invoice)</span><textarea class="fa-in" name="notes" rows="2">' + esc(e.notes || '') + '</textarea></label></div></div>' +
-        '<div class="fa-card"><h3>Items</h3><p class="fa-hint">Hours left on <b>Auto</b> follow the event\'s start and end time.</p>' + (groups || '<p class="fa-hint">No products yet — add some in the Products tab.</p>') +
+        '<div class="fa-card"><h3>Items</h3><p class="fa-hint">Hours left on <b>Auto</b> follow the event\'s start and end time.' + (B.owner ? ' Tick an item, then type in the <b>Price</b> box to charge a different price on this invoice only — leave it blank to use your price list.' : '') + '</p>' + (groups || '<p class="fa-hint">No products yet — add some in the Products tab.</p>') +
           '<div class="fa-iv-grp"><h4>Custom lines <small>anything else — travel, extra setup…</small></h4><div class="fa-iv-cls">' + (cust.length ? cust : [{}]).map(clRow).join('') + '</div><button type="button" class="fa-btn sm ghost" data-act="addcl">+ Add a line</button></div></div>' +
       '</div>' +
       '<div class="fa-iv-side"><div class="fa-card fa-iv-sum"><h3>Total</h3><div class="fa-iv-live"><p class="fa-hint">Pick a package, service or add-on — the total updates as you go.</p></div>' +
@@ -152,6 +161,26 @@
         '<button type="button" class="fa-btn' + (S.payReady ? ' ghost' : ' red') + '" data-save="email">Create &amp; email to client</button><button type="button" class="fa-btn ghost" data-save="view">Create only</button>';
     var m = sheet(b ? 'Edit invoice ' + esc(b.number) : 'New invoice', body, foot);
     m.querySelector('.fa-sheet').classList.add('fa-wide');
+    function issMode() {
+      var sel = m.querySelector('[name=issuer]'), id = sel ? sel.value : (curIss ? curIss.id : ''), p = ISS.filter(function (x) { return x.id === id; })[0];
+      var other = !!id;
+      m.classList.toggle('fa-iv-other', other);
+      var payBtn = m.querySelector('[data-save=pay]'); if (payBtn) { payBtn.hidden = other && !(p && +p.card); payBtn.style.display = payBtn.hidden ? "none" : ""; var eb = m.querySelector("[data-save=email]"); if (eb) eb.classList.toggle("red", payBtn.hidden); if (eb) eb.classList.toggle("ghost", !payBtn.hidden); }
+      var tsel = m.querySelector('[name=type]');
+      if (tsel) {
+        var none = tsel.querySelector('option[value=""]');
+        if (other && !none) { none = document.createElement('option'); none.value = ''; none.textContent = '— No event type —'; tsel.insertBefore(none, tsel.firstChild); if (!b) tsel.value = ''; }
+        if (!other && none && !b) { none.remove(); }
+      }
+      if (sel && !b) {
+        var st0 = m.querySelector('[name=start]'), en0 = m.querySelector('[name=end]');
+        if (other) { if (st0.value === '19:00' && en0.value === '23:00') { st0.value = ''; en0.value = ''; } $$('[data-it]', m).forEach(function (cb) { if (cb.checked) { cb.checked = false; cb.closest('.fa-iv-it').classList.remove('on'); } }); var nc = m.querySelector('[name=newclient]'); if (nc) nc.checked = false; }
+        else if (!st0.value && !en0.value) { st0.value = '19:00'; en0.value = '23:00'; }
+        var ec = m.querySelector('.fa-iv-main > .fa-card:nth-child(3) h3'); if (ec) ec.textContent = other ? 'Event / job (optional)' : 'Event';
+      }
+      var hint = m.querySelector('.fa-iv-fromhint'); if (hint) hint.innerHTML = other ? 'This invoice comes <b>from ' + esc(p ? p.name : '') + '</b>: their name, logo, contact details' + (p && p.accounts && p.accounts.length ? ' and bank accounts' : '') + ' — nothing of yours. It won\'t show on your calendar or to your DJs, and the customer isn\'t added to your accounts.' + (p && !(p.accounts || []).length ? ' <b>Tip:</b> add their bank details in the profile so the customer knows how to pay.' : '') : 'Choose someone else to send this invoice <b>from them</b> — their name, logo, contact details and bank accounts, with nothing of yours. Only admins can do this.';
+    }
+    issMode();
     var changed = false, close0 = m.close;
     m.close = function (force) { if (force !== true && changed && !confirm('Close without saving this invoice?')) return; close0(); };
     var q = function (n) { var el = m.querySelector('[name="' + n + '"]'); return el ? (el.type === 'checkbox' ? el.checked : el.value.trim()) : ''; };
@@ -160,12 +189,17 @@
       $$('[data-it]', m).forEach(function (cb) {
         if (!cb.checked) return;
         var id = +cb.dataset.it, h = m.querySelector('[data-h="' + id + '"]'), qn = m.querySelector('[data-q="' + id + '"]');
-        var row = { id: id, qty: qn ? (+qn.value || 1) : 1 }; if (h && h.value !== '') row.hours = +h.value; its.push(row);
+        var row = { id: id, qty: qn ? (+qn.value || 1) : 1 }; if (h && h.value !== '') row.hours = +h.value;
+        var pe = m.querySelector('[data-p="' + id + '"]'), xe = m.querySelector('[data-x="' + id + '"]');
+        if (pe && pe.value !== '') row.price = +pe.value; if (xe && xe.value !== '') row.xrate = +xe.value;
+        its.push(row);
       });
+      var isel = m.querySelector('[name=issuer]');
       var cl = $$('.fa-iv-cl', m).map(function (r) { return { label: r.querySelector('[data-cl=label]').value.trim(), qty: +r.querySelector('[data-cl=qty]').value || 1, price: r.querySelector('[data-cl=price]').value }; }).filter(function (x) { return x.label && +x.price; });
       return {
         client: { first: q('first'), last: q('last'), email: q('email'), phone: q('phone') },
         event: { type: q('type'), date: q('date'), start: q('start'), end: q('end'), guests: q('guests'), venue: q('venue'), address: q('address'), city: q('city'), notes: q('notes') },
+        issuer: isel ? isel.value : '',
         items: its, opts: { newclient: q('newclient'), tax: q('tax'), discount_amount: q('discount_amount'), discount_label: q('discount_label'), deposit_pct: q('deposit_pct') || 100, custom: cl }
       };
     }
@@ -184,6 +218,8 @@
     m.addEventListener('change', function (ev) {
       var t = ev.target;
       if (t.dataset.f === 'find') return fillCustomer(t.value);
+      if (t.name === 'issuer') { issMode(); changed = true; preview(); return; }
+      if (t.dataset.p || t.dataset.x) { var row = t.closest('.fa-iv-it'), any = $$('[data-p],[data-x]', row).some(function (x) { return x.value !== ''; }); row.classList.toggle('priced', any); row.querySelector('.fa-iv-reset').hidden = !any; var ck = row.querySelector('[data-it]'); if (any && !ck.checked) { ck.checked = true; ck.dispatchEvent(new Event('change', { bubbles: true })); return; } }
       if (t.dataset.it) {
         if (t.checked && t.dataset.kind === 'package') $$('[data-kind=package]', m).forEach(function (x) { if (x !== t) { x.checked = false; x.closest('.fa-iv-it').classList.remove('on'); } });
         t.closest('.fa-iv-it').classList.toggle('on', t.checked);
@@ -191,6 +227,8 @@
       changed = true; preview();
     });
     m.addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-act=manageiss]')) { m.close(); if (!document.querySelector('.fa-iv')) { view.openIss = true; if (view.tab === 'settings') renderSettings(); else location.hash = '#settings'; } return; }
+      var rs = ev.target.closest('[data-preset]'); if (rs) { var rw = rs.closest('.fa-iv-it'); $$('[data-p],[data-x]', rw).forEach(function (x) { x.value = ''; }); rw.classList.remove('priced'); rs.hidden = true; changed = true; preview(); return; }
       if (ev.target.closest('[data-act=addcl]')) { var w = document.createElement('div'); w.innerHTML = clRow(); var row = w.firstChild; m.querySelector('.fa-iv-cls').appendChild(row); row.querySelector('input').focus(); return; }
       var rm = ev.target.closest('[data-act=rmcl]'); if (rm) { var rows = $$('.fa-iv-cl', m); if (rows.length > 1) rm.closest('.fa-iv-cl').remove(); else $$('input', rm.closest('.fa-iv-cl')).forEach(function (i) { i.value = i.dataset.cl === 'qty' ? 1 : ''; }); changed = true; preview(); return; }
       var sv = ev.target.closest('[data-save]'); if (sv) save(sv.dataset.save);
@@ -219,6 +257,7 @@
         toast(r.message);
         if (r.pay) { changed = false; location.href = r.pay; return; }
         m.close(true); CU = null;
+        if (!b && d.issuer) view.bf = 'others';
         loadBookings(true).then(function (R) {
           var nb = R.bookings.filter(function (x) { return x.id === r.booking.id; })[0] || r.booking;
           if (view.tab === 'bookings') drawBookings($('#fa-view'), R);
@@ -241,6 +280,7 @@
     if (f === 'cancelled') return b.status === 'cancelled';
     if (f === 'requests') return b.reqOpen;
     if (f === 'receipts') return b.rcptNew > 0;
+    if (f === 'others') return !!b.issuer;
     return true;
   }
   function renderBookings() {
@@ -250,7 +290,8 @@
   }
   function drawBookings(v, R) {
     var today = R.today, all = R.bookings;
-    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['receipts', '🧾 Receipts'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['receipts', '🧾 Receipts'], ['others', '📄 For others'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    if (!all.some(function (b) { return b.issuer; })) F = F.filter(function (x) { return x[0] !== 'others'; });
     var chips = F.map(function (x) { return '<button type="button" class="fa-chip' + (view.bf === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + ' <em>' + all.filter(function (b) { return bookingFilter(b, x[0], today); }).length + '</em></button>'; }).join('');
     var q = view.bq.toLowerCase();
     var list = all.filter(function (b) {
@@ -262,7 +303,7 @@
     var rows = list.map(function (b) {
       var e = b.event;
       return '<div class="fa-row fa-bk" data-id="' + b.id + '"><div class="fa-cal">' + (e.date ? '<b>' + new Date(e.date + 'T12:00:00').getDate() + '</b><span>' + new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' }) + '</span>' : '<b>—</b>') + '</div>' +
-        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.rcptNew ? ' <span class="fa-tag rc">🧾 Receipt to check</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.rcptNew ? ' <span class="fa-tag rc">🧾 Receipt to check</span>' : '') + (b.issuer ? ' <span class="fa-tag oth" title="Invoice sent from ' + esc(b.issuer.name) + '">From ' + esc(b.issuer.name) + '</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
         '<span class="fa-meta"><span>' + esc(e.type || 'Event') + '</span><span>' + esc(fdate(e.date)) + (e.start ? ' · ' + esc(ftime(e.start)) : '') + '</span>' + (e.venue ? '<span>' + esc(e.venue) + '</span>' : '') + '<span>' + esc(b.number) + '</span></span></button>' +
         '<div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status === 'cancelled' ? '' : (b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '<small class="ok">Paid</small>')) + '</div>' +
         (b.status !== 'cancelled' && b.balance > 0 ? '<button type="button" class="fa-btn sm red fa-paysm" data-act="pay">Pay</button>' : '') +
@@ -379,7 +420,7 @@
       (b.balance > 0 && b.paid > 0 ? '<p class="fa-hint" style="margin:10px 0 0">Balance reminder: <a data-via="remind_sms" href="sms:' + esc(sh.tel || '') + '?&body=' + enc(sh.remind || '') + '">by text</a> · <a data-via="remind_wa" href="https://wa.me/' + esc(sh.wa || '') + '?text=' + enc(sh.remind || '') + '" target="_blank" rel="noopener">by WhatsApp</a></p>' : '') +
       (!sh.wa ? '<p class="fa-hint" style="margin:8px 0 0">No phone number on this booking — Text and WhatsApp will ask who to send to.</p>' : '') + '</div>';
     var delNote = b.edit && !b.canDelete ? '<p class="fa-hint fa-delnote">🔒 This invoice has a payment (' + money(b.paid) + ') — it can be deleted once it\'s paid in full.</p>' : '';
-    var body = sendRow + (b.hiddenByCustomer ? '<div class="fa-warn" style="margin:0 0 12px">The customer deleted this invoice from their account.</div>' : '') + delNote + '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
+    var body = sendRow + (b.hiddenByCustomer ? '<div class="fa-warn" style="margin:0 0 12px">The customer deleted this invoice from their account.</div>' : '') + delNote + (b.issuer ? '<div class="fa-warn fa-oth-note">📄 Sent <b>from ' + esc(b.issuer.name) + '</b> — only their details are on this invoice. Hidden from your DJs, your calendar and customer accounts.</div>' : '') + '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
       '<div class="fa-cols"><div class="fa-card"><h3>Client</h3><p><b>' + esc(c.first + ' ' + c.last) + '</b><br><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></p></div>' +
       '<div class="fa-card"><h3>Event</h3><p><b>' + esc(e.type || 'Event') + '</b><br>' + esc(fdate(e.date)) + (e.start ? '<br>' + esc(ftime(e.start)) + ' – ' + esc(ftime(e.end)) + (e.hours ? ' (' + num(e.hours) + ' hrs)' : '') : '') + (e.guests ? '<br>' + esc(e.guests) + ' guests' : '') + (e.venue || e.address ? '<br>' + esc([e.venue, e.address, e.city].filter(Boolean).join(', ')) : '') + '</p></div></div>' +
       (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
@@ -1038,8 +1079,8 @@
     if (!SITE.available) widgets = '<section class="fa-card"><h2>Website widgets</h2><p>' + esc(SITE.message || 'Website widgets need the DJ Payne Live theme.') + '</p></section>';
     else widgets = '<section class="fa-w-wrap"><div class="fa-w-head"><div><h2>Website widgets <small>A–Z</small></h2><p class="fa-hint">Every section of the website. Open one to change its content, or its Advanced settings (show/hide, phones, spacing, colours, custom CSS).</p></div><input class="fa-in" data-f="wq" placeholder="Find a widget…" value="' + esc(view.wq || '') + '"></div><div class="fa-w-list-all">' +
       SITE.sections.map(function (sec) { return widgetHTML(sec); }).join('') + '</div></section>';
-    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + setNav('settings') + menuCard + bankCard() + widgets;
-    bindBank(v);
+    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + setNav('settings') + menuCard + bankCard() + issCard() + widgets;
+    bindBank(v); bindIss(v);
     filterW(v);
     bindSettings(v);
   }
@@ -1071,6 +1112,59 @@
       api('bank', 'POST', out).then(function (r) { S.bank = r.bank; list.innerHTML = r.bank.accounts.map(bankRow).join(''); renum(); toast('Bank details saved — shown on your invoices'); }).catch(fail).then(function () { bt.disabled = false; bt.textContent = 'Save bank details'; });
     });
     renum();
+  }
+  function issForm(p) {
+    p = p || { accounts: [] };
+    var F = S.issuerFields, t = function (k, ta, ph) { return '<label class="fa-w-f' + (ta ? ' w2' : '') + '"><span class="fa-lbl">' + esc(F[k]) + '</span>' + (ta ? '<textarea class="fa-in" rows="2" data-ik="' + k + '" placeholder="' + esc(ph || '') + '">' + esc(p[k] || '') + '</textarea>' : '<input class="fa-in" data-ik="' + k + '" value="' + esc(p[k] || '') + '" placeholder="' + esc(ph || '') + '">') + '</label>'; };
+    return '<form class="fa-iss-f" data-iid="' + esc(p.id || '') + '" novalidate><div class="fa-w-grid">' + t('name', 0, 'e.g. Ticket Junkies') + t('prefix', 0, 'Auto, e.g. TJ → TJ-2027-0001') +
+      '<div class="fa-w-f w2 fa-w-img"><span class="fa-lbl">Logo</span><div class="fa-w-imgrow"><span class="fa-w-thumb"' + (p.logo ? ' style="background-image:url(\'' + esc(p.logo) + '\')"' : '') + '>' + (p.logo ? '' : 'No logo') + '</span><div class="fa-w-imgctl"><input class="fa-in" data-ik="logo" placeholder="Logo link" value="' + esc(p.logo || '') + '"><label class="fa-btn sm">Upload logo<input type="file" accept="image/*" data-isslogo hidden></label></div></div></div>' +
+      t('phone') + t('email') + t('website', 0, 'https://') + t('addr', 1) + '</div>' +
+      '<h4 class="fa-iss-h">Their bank accounts <small class="fa-hint">shown on their invoices so customers can pay them</small></h4><div class="fa-iss-accts">' + (p.accounts || []).map(bankRow).join('') + '</div><button type="button" class="fa-btn sm" data-act="issaddacct">+ Add a bank account</button>' +
+      '<div class="fa-w-grid" style="margin-top:12px">' + t('note', 1, 'e.g. Use invoice number {number} as the reference.') + t('terms', 1) + t('thanks', 1) + '</div>' +
+      '<label class="fa-sw" style="margin-top:12px"><input type="checkbox" data-ik="card"' + (+p.card ? ' checked' : '') + '><i></i><span><b>Allow card payments through my checkout</b><small>Off = bank transfer only. On = card money goes to <u>your</u> WooCommerce account.</small></span></label>' +
+      '<div class="fa-w-actions"><button class="fa-btn red" type="submit">' + (p.id ? 'Save profile' : 'Add profile') + '</button>' + (p.id ? '<button type="button" class="fa-btn danger" data-act="issdel">Delete profile</button>' : '<button type="button" class="fa-btn ghost" data-act="isscancel">Cancel</button>') + '</div></form>';
+  }
+  function issCard() {
+    var L = S.issuers || [];
+    return '<section class="fa-card fa-set-main" id="fa-iss"><h2>Invoice for others <span class="fa-tag oth">Admins only</span></h2><p class="fa-hint">Save the people or businesses you invoice for. In <b>+ New invoice</b>, pick one under <b>Invoice from</b> and the invoice carries only their name, logo, contact details, bank accounts and terms — none of yours. These invoices are hidden from your DJs / hosts, your public calendar and customer accounts.</p>' +
+      '<div class="fa-iss-list">' + (L.length ? L.map(function (p) { return '<div class="fa-iss" data-iss="' + esc(p.id) + '"><button type="button" class="fa-iss-hd" data-act="isstoggle">' + (p.logo ? '<span class="fa-iss-logo" style="background-image:url(\'' + esc(p.logo) + '\')"></span>' : '<span class="fa-iss-logo fa-iss-ini">' + esc((p.name || '?').slice(0, 1)) + '</span>') + '<span class="fa-iss-t"><b>' + esc(p.name) + '</b><small>' + esc(p.prefix) + '-… · ' + ((p.accounts || []).length ? (p.accounts.length + ' bank account' + (p.accounts.length > 1 ? 's' : '')) : 'no bank details yet') + (+p.card ? ' · card on' : '') + ' · ' + p.used + ' invoice' + (p.used === 1 ? '' : 's') + '</small></span><i class="fa-w-chev"></i></button><div class="fa-iss-bd" hidden></div></div>'; }).join('') : '<p class="fa-hint fa-iss-empty">No one yet.</p>') + '</div>' +
+      '<div class="fa-iss-new"></div><button type="button" class="fa-btn red sm" data-act="issnew">+ Add someone to invoice for</button></section>';
+  }
+  function bindIss(v) {
+    var box = $('#fa-iss', v); if (!box) return;
+    if (view.openIss) { view.openIss = false; setTimeout(function () { box.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (!(S.issuers || []).length) box.querySelector('[data-act=issnew]').click(); }, 80); }
+    function redraw(openId) { var w = document.createElement('div'); w.innerHTML = issCard(); box.replaceWith(w.firstChild); bindIss(v); if (openId) { var it = $('#fa-iss [data-iss="' + openId + '"] [data-act=isstoggle]', v); if (it) it.click(); } }
+    function collectIss(f) {
+      var o = { id: f.dataset.iid };
+      $$('[data-ik]', f).forEach(function (el) { o[el.dataset.ik] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value.trim(); });
+      o.accounts = $$('[data-acct]', f).map(function (el) { var a = {}; $$('[data-bk]', el).forEach(function (i) { a[i.dataset.bk] = i.value.trim(); }); return a; });
+      return o;
+    }
+    box.addEventListener('click', function (e) {
+      var tg = e.target.closest('[data-act=isstoggle]');
+      if (tg) { var it = tg.closest('[data-iss]'), bd = it.querySelector('.fa-iss-bd'), p = (S.issuers || []).filter(function (x) { return x.id === it.dataset.iss; })[0]; if (bd.hidden) { bd.innerHTML = issForm(p); bd.hidden = false; it.classList.add('open'); } else { bd.hidden = true; bd.innerHTML = ''; it.classList.remove('open'); } return; }
+      if (e.target.closest('[data-act=issnew]')) { var nw = box.querySelector('.fa-iss-new'); nw.innerHTML = '<div class="fa-iss open"><div class="fa-iss-bd">' + issForm(null) + '</div></div>'; e.target.closest('[data-act=issnew]').hidden = true; nw.querySelector('[data-ik=name]').focus(); return; }
+      if (e.target.closest('[data-act=isscancel]')) { box.querySelector('.fa-iss-new').innerHTML = ''; box.querySelector('[data-act=issnew]').hidden = false; return; }
+      if (e.target.closest('[data-act=issaddacct]')) { var f = e.target.closest('form'), wr = document.createElement('div'); wr.innerHTML = bankRow({}, $$('[data-acct]', f).length); f.querySelector('.fa-iss-accts').appendChild(wr.firstChild); return; }
+      var rm = e.target.closest('[data-act=rmacct]'); if (rm) { if (confirm('Remove this bank account?')) rm.closest('[data-acct]').remove(); return; }
+      var dl = e.target.closest('[data-act=issdel]');
+      if (dl) {
+        var fm = dl.closest('form'), p = (S.issuers || []).filter(function (x) { return x.id === fm.dataset.iid; })[0];
+        if (!confirm('Delete the profile "' + p.name + '"?' + (p.used ? ' Its ' + p.used + ' invoice' + (p.used > 1 ? 's keep' : ' keeps') + ' showing their details as they are now.' : ''))) return;
+        dl.disabled = true;
+        api('issuer/' + p.id, 'DELETE').then(function (r) { S.issuers = r.issuers; toast('Profile deleted'); redraw(); }).catch(function (er) { dl.disabled = false; fail(er); });
+      }
+    });
+    box.addEventListener('change', function (e) {
+      var up = e.target.closest('[data-isslogo]');
+      if (up && up.files && up.files[0]) { var f = up.closest('form'), inp = f.querySelector('[data-ik=logo]'), th = f.querySelector('.fa-w-thumb'); th.textContent = 'Uploading…'; uploadInto(inp, up.files[0], function (u) { th.textContent = ''; th.style.backgroundImage = 'url(' + u + ')'; }); up.value = ''; }
+    });
+    box.addEventListener('submit', function (e) {
+      e.preventDefault(); var f = e.target, o = collectIss(f);
+      if (!o.name) { toast('Enter the business or person name', true); f.querySelector('[data-ik=name]').focus(); return; }
+      var bt = f.querySelector('[type=submit]'), lb = bt.textContent; bt.disabled = true; bt.textContent = 'Saving…';
+      api('issuer', 'POST', o).then(function (r) { S.issuers = r.issuers; toast(o.id ? 'Profile saved' : 'Profile added — pick it under "Invoice from" in + New invoice'); redraw(r.id); }).catch(function (er) { bt.disabled = false; bt.textContent = lb; fail(er); });
+    });
   }
   function widgetHTML(sec) {
     var on = openW === sec.key;

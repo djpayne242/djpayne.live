@@ -221,7 +221,7 @@ class DJP_Portal {
 	/** Song requests (customer before the event day; staff anytime). */
 	public static function songs(WP_REST_Request $r) {
 		$staff = strpos($r->get_route(), '/admin/') !== false;
-		if ($staff) { $b = DJP_Bookings::get((int) $r['id']); if (!$b) return self::err('Booking not found.', 404); }
+		if ($staff) { $b = DJP_Bookings::get((int) $r['id']); if (!$b || DJP_Issuers::blocked($b)) return self::err('Booking not found.', 404); }
 		else {
 			$b = self::mine($r); if (is_wp_error($b)) return $b;
 			if (!self::perms()['songs']) return self::err('Song requests are switched off.', 403);
@@ -242,7 +242,7 @@ class DJP_Portal {
 	public static function decide(WP_REST_Request $r) {
 		$id = (int) $r['id'];
 		$d = get_post_meta($id, '_djp', true);
-		if (!is_array($d)) return self::err('Booking not found.', 404);
+		if (!is_array($d) || DJP_Issuers::blocked($d)) return self::err('Booking not found.', 404);
 		$p = $r->get_json_params();
 		$rid = sanitize_text_field($p['rid'] ?? '');
 		$ok = ($p['decision'] ?? '') === 'approve';

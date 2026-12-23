@@ -32,6 +32,7 @@ class DJP_Woo {
 	/** @return string|WP_Error pay URL */
 	public static function pay_url($b, $mode) {
 		if (!self::active()) return new WP_Error('djp_nowoo', 'Online card payments are not set up yet. Please call us to pay.');
+		if (!DJP_Issuers::brand($b)['card']) return new WP_Error('djp_nocard', 'Card payments are not available for this invoice — please pay by bank transfer.');
 		if ($b['status'] === 'cancelled') return new WP_Error('djp_cancel', 'This invoice was cancelled.');
 		$balance = $b['balance'];
 		if ($balance <= 0) return new WP_Error('djp_paid', 'This invoice is already paid in full.');

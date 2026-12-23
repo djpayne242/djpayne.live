@@ -555,3 +555,38 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
  .fa-bk{flex-wrap:wrap}
  .fa-bk .fa-btn.fa-paysm{display:inline-flex;order:9;flex:1 1 100%;justify-content:center;min-height:42px;font-size:14px}
 }
+
+/* 1.12 — invoice for others + admin prices */
+.fa-tag.oth{background:rgba(120,170,255,.16);color:#a9c8ff}
+.fa-iv-from .fa-iv-fromrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.fa-iv-from select{flex:1 1 260px;font-weight:700}
+.fa-iv-from .fa-hint{margin:10px 0 0}
+.fa-iv-fromv{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fa-iv.fa-iv-other,.fa-iv-other .fa-iv-from{border-color:rgba(120,170,255,.45)}
+.fa-iv-other .fa-iv-grp:not(:has(.fa-iv-cls)){display:none}
+.fa-iv-other .fa-iv-opts .fa-sw:has([name=newclient]){display:none}
+.fa-iv-pr{display:none;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.fa-iv-it.on .fa-iv-pr{display:flex}
+.fa-iv-money{display:inline-flex;align-items:center;position:relative}
+.fa-iv-money i{position:absolute;left:9px;font-style:normal;color:var(--mut);font-size:13px;pointer-events:none}
+.fa-iv-money .fa-in{width:104px;padding-left:22px;text-align:left}
+.fa-iv-it.priced .fa-iv-money .fa-in{border-color:#facc15;background:rgba(250,204,21,.08);color:#fde047;font-weight:800}
+.fa-iv-it.priced .fa-iv-ck small{text-decoration:line-through;opacity:.7}
+.fa-iv-reset{background:none;border:0;color:#ff8a8d;font:700 12px Manrope;cursor:pointer;padding:4px;text-decoration:underline}
+.fa-oth-note{margin:0 0 12px;border-color:rgba(120,170,255,.45)!important}
+.fa-iss-list{display:grid;gap:8px;margin-top:12px}
+.fa-iss{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card2,rgba(255,255,255,.02))}
+.fa-iss.open{border-color:rgba(120,170,255,.45)}
+.fa-iss-hd{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.fa-iss-logo{flex:none;width:44px;height:44px;border-radius:10px;background:#fff center/contain no-repeat;border:1px solid var(--line)}
+.fa-iss-ini{display:flex;align-items:center;justify-content:center;background:rgba(120,170,255,.16);color:#a9c8ff;font:800 18px Manrope}
+.fa-iss-t{flex:1;min-width:0;display:flex;flex-direction:column}.fa-iss-t small{color:var(--mut);font-size:12.5px}
+.fa-iss-bd{padding:4px 14px 16px;border-top:1px solid var(--line)}
+.fa-iss-h{margin:16px 0 4px;font-size:14px}
+.fa-iss-new{margin-top:10px}
+.fa-iss-new:empty{display:none}
+#fa-iss [data-act=issnew]{margin-top:12px}
+@media (max-width:760px){
+ .fa-iv-pr{margin-left:34px;width:calc(100% - 34px)}
+ .fa-iv-money .fa-in{width:96px}
+}

@@ -27,6 +27,7 @@ class DJP_Invoice {
 		nocache_headers();
 		header('X-Robots-Tag: noindex, nofollow');
 		if (class_exists('DJP_Accounts')) DJP_Accounts::claim($b);
+		if (!empty($b['issuer'])) header('Referrer-Policy: no-referrer');
 
 		if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['djp_receipt'])) {
 			if (!wp_verify_nonce($_POST['_djpn'] ?? '', 'djp_rcpt_' . $b['key'])) $error = 'This page was open too long — please try the upload again.';

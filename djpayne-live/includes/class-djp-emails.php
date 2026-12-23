@@ -3,6 +3,8 @@ if (!defined('ABSPATH')) exit;
 
 /** Invoice / receipt emails to the client and booking alerts to the DJ. */
 class DJP_Emails {
+	/** Sender name while sending an email for someone else's invoice. */
+	public static $as = '';
 
 	public static function init_hooks() {
 		add_action('djp_booking_created', [__CLASS__, 'on_created'], 20, 2);
@@ -18,8 +20,9 @@ class DJP_Emails {
 	public static function on_payment($id, $amount, $method, $was) {
 		$b = DJP_Bookings::get($id);
 		if (!$b) return;
-		$v = DJP_Messages::vars($b, ['amount' => djp_money($amount), 'paid_line' => $b['status'] === 'paid' ? 'Your invoice is now paid in full and your date is locked in.' : 'Your date is secured. Remaining balance: ' . djp_money($b['balance']) . '.']);
-		self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::get('pay_subject'), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::get('pay_body'), $v), DJP_Messages::fill(DJP_Messages::get('pay_btn'), $v)));
+		$other = DJP_Issuers::is_other($b);
+		$v = DJP_Messages::vars($b, ['amount' => djp_money($amount), 'paid_line' => $b['status'] === 'paid' ? ($other ? 'Your invoice is now paid in full.' : 'Your invoice is now paid in full and your date is locked in.') : ($other ? 'Remaining balance: ' : 'Your date is secured. Remaining balance: ') . djp_money($b['balance']) . '.']);
+		self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::tpl('pay_subject', $b), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::tpl('pay_body', $b), $v), DJP_Messages::fill(DJP_Messages::tpl('pay_btn', $b), $v)), $b);
 		self::notify_dj($id, sprintf('Payment %s (%s)', djp_money($amount), $method));
 	}
 
@@ -27,7 +30,7 @@ class DJP_Emails {
 		$b = DJP_Bookings::get($id);
 		if (!$b) return false;
 		$v = DJP_Messages::vars($b);
-		$ok = self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::get('inv_subject'), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::get('inv_body'), $v), DJP_Messages::fill(DJP_Messages::get('inv_btn'), $v)));
+		$ok = self::mail($b['client']['email'], DJP_Messages::fill(DJP_Messages::tpl('inv_subject', $b), $v), self::wrap($b, DJP_Messages::html(DJP_Messages::tpl('inv_body', $b), $v), DJP_Messages::fill(DJP_Messages::tpl('inv_btn', $b), $v)), $b);
 		DJP_Bookings::log($id, $ok ? 'Invoice emailed to ' . $b['client']['email'] : 'Invoice email could not be sent');
 		return $ok;
 	}
@@ -45,18 +48,22 @@ class DJP_Emails {
 		self::mail($to, DJP_Messages::fill(DJP_Messages::get('alert_subject'), DJP_Messages::vars($b, ['what' => $what])), self::wrap($b, $intro, 'Open in DJ Admin', $link));
 	}
 
-	public static function mail($to, $subject, $html) {
+	/** $for = the booking when this email goes to a customer — replies and sender name then follow who the invoice is from. */
+	public static function mail($to, $subject, $html, $for = null) {
 		if (!is_email($to)) return false;
-		$s = DJP_Settings::all();
+		$br = DJP_Issuers::brand($for);
 		$headers = ['Content-Type: text/html; charset=UTF-8'];
-		if (is_email($s['business_email'])) $headers[] = 'Reply-To: ' . $s['business_name'] . ' <' . $s['business_email'] . '>';
-		return wp_mail($to, $subject, $html, $headers);
+		if (is_email($br['email'])) $headers[] = 'Reply-To: ' . str_replace(['"', "\r", "\n"], '', $br['name']) . ' <' . $br['email'] . '>';
+		self::$as = $br['own'] ? '' : $br['name'];
+		$ok = wp_mail($to, $subject, $html, $headers);
+		self::$as = '';
+		return $ok;
 	}
 
 	/** "Pay by bank transfer" box for emails with a balance due. */
 	public static function bank_html($b) {
 		if (!class_exists('DJP_Bank') || ($b['status'] ?? '') === 'cancelled' || ($b['balance'] ?? 0) <= 0) return '';
-		$bk = DJP_Bank::get();
+		$bk = DJP_Issuers::brand($b);
 		if (!$bk['accounts']) return '';
 		$h = '<div style="margin-top:22px;padding:16px 18px;border:1px solid #eee;border-radius:10px;background:#faf8f4;font-size:13px;line-height:1.5"><div style="font-weight:700;font-size:14px;margin-bottom:6px">Pay by bank transfer</div>';
 		foreach ($bk['accounts'] as $a) {
@@ -67,10 +74,11 @@ class DJP_Emails {
 	}
 
 	public static function wrap($b, $intro, $btn, $link = null) {
-		$s = DJP_Settings::all();
+		$br = DJP_Issuers::brand($b);
+		$s = ['business_name' => $br['name'], 'business_phone' => $br['phone'], 'business_email' => $br['email']];
 		$link = $link ?: DJP_Bookings::invoice_url($b);
 		// Customer emails (no custom link): point account holders to their dashboard.
-		$acct = (func_num_args() < 4 && function_exists('djp_account_url') && get_user_by('email', $b['client']['email'] ?? '')) ? '<p style="text-align:center;margin:6px 0 0;font-size:13px;color:#777">See all your bookings, invoices and payments anytime in <a href="' . esc_url(djp_account_url()) . '" style="color:#e31b23">your account</a>.</p>' : '';
+		$acct = ($br['own'] && func_num_args() < 4 && function_exists('djp_account_url') && get_user_by('email', $b['client']['email'] ?? '')) ? '<p style="text-align:center;margin:6px 0 0;font-size:13px;color:#777">See all your bookings, invoices and payments anytime in <a href="' . esc_url(djp_account_url()) . '" style="color:#e31b23">your account</a>.</p>' : '';
 		$rows = '';
 		foreach ($b['quote']['lines'] as $l) {
 			$rows .= '<tr><td style="padding:8px 0;border-bottom:1px solid #eee">' . esc_html($l['label']) . ($l['desc'] ? '<br><span style="color:#888;font-size:12px">' . esc_html($l['desc']) . '</span>' : '') . '</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right">' . esc_html(djp_money($l['total'])) . '</td></tr>';

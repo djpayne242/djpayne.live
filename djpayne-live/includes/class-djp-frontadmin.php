@@ -125,7 +125,7 @@ class DJP_FrontAdmin {
 	/** Admin deletes an invoice (no payment, or paid in full). */
 	public static function booking_delete(WP_REST_Request $req) {
 		$b = DJP_Bookings::get((int) $req['id']);
-		if (!$b) return self::err('Not found.', 404);
+		if (!$b || DJP_Issuers::blocked($b)) return self::err('Not found.', 404);
 		if (!DJP_Bookings::can_delete($b)) return self::err(DJP_Bookings::delete_block_reason($b), 403);
 		DJP_Bookings::log($b['id'], 'Invoice deleted by ' . wp_get_current_user()->display_name);
 		wp_trash_post($b['id']);
@@ -136,7 +136,7 @@ class DJP_FrontAdmin {
 	/** Note in the booking history that the invoice went out by text / WhatsApp / share / download. */
 	public static function booking_sent(WP_REST_Request $req) {
 		$b = DJP_Bookings::get((int) $req['id']);
-		if (!$b) return self::err('Not found.', 404);
+		if (!$b || DJP_Issuers::blocked($b)) return self::err('Not found.', 404);
 		$via = ['sms' => 'text message', 'wa' => 'WhatsApp', 'share' => 'share', 'pdf' => 'PDF download', 'remind_sms' => 'text reminder', 'remind_wa' => 'WhatsApp reminder'][sanitize_key((string) $req->get_param('via'))] ?? '';
 		if ($via) DJP_Bookings::log($b['id'], 'Invoice sent by ' . $via . ' (by ' . wp_get_current_user()->display_name . ')');
 		return ['ok' => true];
@@ -219,6 +219,8 @@ class DJP_FrontAdmin {
 			$id = (int) ($it['id'] ?? 0); if (!$id) continue;
 			$row = ['id' => $id, 'qty' => max(1, (int) ($it['qty'] ?? 1))];
 			if (isset($it['hours']) && $it['hours'] !== '' && $it['hours'] !== null) $row['hours'] = (float) $it['hours'];
+			// Admins can set their own price for this invoice (blank = price list)
+			if (djp_is_owner()) foreach (['price', 'xrate'] as $pk) if (isset($it[$pk]) && $it[$pk] !== '' && $it[$pk] !== null && is_numeric($it[$pk])) $row[$pk] = max(0, round((float) $it[$pk], 2));
 			$items[] = $row;
 		}
 		$custom = [];
@@ -241,6 +243,8 @@ class DJP_FrontAdmin {
 	public static function invoice_save(WP_REST_Request $req) {
 		[$client, $event, $items, $opts] = self::inv_input($req);
 		$id = (int) ($req['id'] ?? 0);
+		$issuer = sanitize_key((string) ($req->get_json_params()['issuer'] ?? ''));
+		if ($issuer && !DJP_Issuers::get($issuer)) return self::err('That "Invoice from" profile no longer exists — pick another.');
 		$next = sanitize_key((string) ($req->get_param('next') ?: 'view'));
 		if ($client['first'] === '') return self::err('Please enter the client\'s first name.');
 		if (!is_email($client['email'])) return self::err('Please enter the client\'s email address.');
@@ -254,7 +258,7 @@ class DJP_FrontAdmin {
 			DJP_Bookings::reprice($id, $items, $hours, $opts);
 			$msg = 'Invoice ' . $b['number'] . ' saved';
 		} else {
-			$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => $opts, 'source' => 'admin', 'send_now' => false]);
+			$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => $opts, 'source' => 'admin', 'send_now' => false, 'issuer' => $issuer]);
 			if (is_wp_error($id)) return self::err($id->get_error_message());
 			$msg = 'Invoice ' . DJP_Bookings::get($id)['number'] . ' created';
 		}
@@ -283,7 +287,8 @@ class DJP_FrontAdmin {
 		$today = wp_date('Y-m-d'); $up = 0; $owed = 0; $waiting = 0; $rcpt = 0;
 		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
 			$b = DJP_Bookings::get($id);
-			if (!$b || $b['status'] === 'cancelled') continue;
+			if (!$b || $b['status'] === 'cancelled' || DJP_Issuers::blocked($b)) continue;
+			if (!empty($b['issuer'])) { $rcpt += DJP_Bank::pending($b); continue; } // their money, not yours — kept out of your numbers
 			if (($b['event']['date'] ?? '') >= $today && $b['status'] !== 'unpaid') $up++;
 			if ($b['status'] === 'unpaid') $waiting++;
 			$rcpt += DJP_Bank::pending($b);
@@ -298,6 +303,7 @@ class DJP_FrontAdmin {
 			'currency' => $sym,
 			'stats' => ['upcoming' => $up, 'owed' => round($owed, 2), 'waiting' => $waiting, 'receipts' => $rcpt],
 			'bank' => DJP_Bank::get(), 'bankFields' => DJP_Bank::fields(),
+			'issuers' => djp_is_owner() ? DJP_Issuers::list_out() : [], 'issuerFields' => DJP_Issuers::fields(), 'ownPrefix' => DJP_Settings::get('invoice_prefix') ?: 'DJP',
 			'payReady' => DJP_Woo::has_gateway(),
 			'owner' => djp_is_owner(),
 			'eventTypes' => DJP_Settings::event_types(),
@@ -328,6 +334,7 @@ class DJP_FrontAdmin {
 			'songs' => (array) ($b['songs'] ?? []),
 			'items' => array_values((array) ($b['items'] ?? [])), 'opts' => (array) ($b['opts'] ?? []),
 			'edit' => djp_is_owner(),
+			'issuer' => !empty($b['issuer']) ? ['id' => $b['issuer'], 'name' => DJP_Issuers::brand($b)['name'], 'card' => DJP_Issuers::brand($b)['card']] : null,
 			'canDelete' => DJP_Bookings::can_delete($b), 'hiddenByCustomer' => (bool) get_post_meta($b['id'], '_djp_cust_hidden', true),
 			'share' => ['sms' => DJP_Messages::text('sms_invoice', $b), 'remind' => DJP_Messages::text('sms_reminder', $b), 'wa' => DJP_Messages::wa_number($b['client']['phone'] ?? ''), 'tel' => preg_replace('/[^\d+]/', '', (string) ($b['client']['phone'] ?? '')), 'pdf' => add_query_arg('print', '1', DJP_Bookings::invoice_url($b))],
 		];
@@ -337,7 +344,7 @@ class DJP_FrontAdmin {
 		$out = [];
 		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
 			$b = DJP_Bookings::get($id);
-			if ($b) $out[] = self::booking_out($b);
+			if ($b && !DJP_Issuers::blocked($b)) $out[] = self::booking_out($b);
 		}
 		usort($out, function ($a, $b) { return strcmp($a['event']['date'] ?? '', $b['event']['date'] ?? ''); });
 		return ['bookings' => $out, 'today' => wp_date('Y-m-d')];
@@ -345,7 +352,7 @@ class DJP_FrontAdmin {
 
 	public static function booking_payment(WP_REST_Request $req) {
 		$id = (int) $req['id']; $b = DJP_Bookings::get($id);
-		if (!$b) return self::err('Booking not found.', 404);
+		if (!$b || DJP_Issuers::blocked($b)) return self::err('Booking not found.', 404);
 		$p = $req->get_json_params();
 		$amount = round((float) ($p['amount'] ?? 0), 2);
 		$method = sanitize_text_field($p['method'] ?? 'Cash');
@@ -373,7 +380,7 @@ class DJP_FrontAdmin {
 
 	public static function booking_status(WP_REST_Request $req) {
 		$id = (int) $req['id']; $b = DJP_Bookings::get($id);
-		if (!$b) return self::err('Booking not found.', 404);
+		if (!$b || DJP_Issuers::blocked($b)) return self::err('Booking not found.', 404);
 		$to = sanitize_key($req->get_json_params()['status'] ?? '');
 		if ($to === 'cancelled') DJP_Bookings::set_status($id, 'cancelled');
 		elseif ($to === 'restore') DJP_Bookings::set_status($id, $b['paid'] <= 0 ? 'unpaid' : ($b['paid'] + 0.009 >= $b['quote']['total'] ? 'paid' : 'deposit'));
@@ -393,7 +400,7 @@ class DJP_FrontAdmin {
 		$byEmail = [];
 		foreach ($people as $k => $p) $byEmail[strtolower($p['email'])] = $k;
 		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
-			$b = DJP_Bookings::get($id); if (!$b) continue;
+			$b = DJP_Bookings::get($id); if (!$b || DJP_Issuers::blocked($b)) continue;
 			$uid = (int) get_post_meta($id, '_djp_user', true);
 			$em = strtolower($b['client']['email'] ?? '');
 			if ($uid && isset($people['u' . $uid])) $k = 'u' . $uid;

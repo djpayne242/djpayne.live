@@ -2,6 +2,12 @@
 
 The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** for packages, online booking, instant invoices, credit-card payment through WooCommerce, and the front-end admin page.
 
+## 1.12.0 — Invoice for others + edit prices
+- **Invoice for others (admins only):** DJ Admin → Settings → Invoice for others. Save people or businesses with their name, logo, contact details, own invoice number prefix, bank accounts, terms and thank-you note. In **+ New invoice**, choose them under **Invoice from**.
+- Those invoices, emails, texts and receipt messages show only their details — none of yours. The email sender name and Reply-To are theirs. Card payment is off unless you allow it (card money would go to your WooCommerce).
+- They are hidden from DJs / hosts, never added to customer accounts, kept off your public calendar and out of your dashboard totals. Bookings has a 📄 For others filter.
+- **Edit prices (admins):** tick any package, service or add-on in the invoice builder and type your own price (packages also have an extra-hour rate). Blank = price list; "Use list price" resets it. Only admins can set prices — the public booking form ignores any price sent to it.
+
 ## 1.11.0 — Bank transfers, receipts and Pay
 - **Bank details on every invoice** with a balance due (and in invoice emails), with Copy buttons. Bank numbers are not stored in the code — enter them in DJ Admin → Settings → Bank transfer details.
 - **Customers upload their transfer receipt** on the invoice — JPG, PNG, WebP, HEIC or PDF up to 10 MB. Files are checked to be real photos/PDFs, saved with private random names in a locked folder, and only staff can open them. You get an email alert.

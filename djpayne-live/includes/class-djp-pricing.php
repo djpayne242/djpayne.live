@@ -32,6 +32,8 @@ class DJP_Pricing {
 			$id = (int) ($pick['id'] ?? 0);
 			if (!isset($catalog[$id])) continue;
 			$c = $catalog[$id];
+			if (isset($pick['price']) && is_numeric($pick['price'])) $c['price'] = max(0, round((float) $pick['price'], 2));
+			if (isset($pick['xrate']) && is_numeric($pick['xrate'])) $c['extra_hour'] = max(0, round((float) $pick['xrate'], 2));
 			$qty = max(1, min((int) ($pick['qty'] ?? 1), $c['max_qty']));
 			// Hours chosen on the card (packages and hourly items); otherwise the event length.
 			$picked = isset($pick['hours']) && $pick['hours'] !== '' && $pick['hours'] !== null ? self::clamp_hours($c, (float) $pick['hours']) : null;

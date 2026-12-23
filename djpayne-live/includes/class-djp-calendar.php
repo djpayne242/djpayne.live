@@ -35,11 +35,11 @@ class DJP_Calendar {
 		if (is_array($c)) return $c;
 		$today = wp_date('Y-m-d');
 		$ids = get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'publish',
-			'meta_query' => [['key' => '_djp_date', 'value' => $today, 'compare' => '>='], ['key' => '_djp_status', 'value' => ['unpaid', 'deposit', 'paid'], 'compare' => 'IN']]]);
+			'meta_query' => [['key' => '_djp_date', 'value' => $today, 'compare' => '>='], ['key' => '_djp_status', 'value' => ['unpaid', 'deposit', 'paid'], 'compare' => 'IN'], ['key' => '_djp_issuer', 'compare' => 'NOT EXISTS']]]);
 		$days = [];
 		foreach ($ids as $id) {
 			$b = DJP_Bookings::get($id);
-			if (!$b || $b['status'] === 'cancelled' || empty($b['event']['date'])) continue;
+			if (!$b || $b['status'] === 'cancelled' || empty($b['event']['date']) || !empty($b['issuer'])) continue;
 			$d = $b['event']['date'];
 			$days[$d][] = ['from' => self::t12($b['event']['start'] ?? ''), 'to' => self::t12($b['event']['end'] ?? ''), 's' => $b['status'] === 'unpaid' ? 'pending' : 'booked', 'k' => $b['event']['start'] ?? ''];
 		}

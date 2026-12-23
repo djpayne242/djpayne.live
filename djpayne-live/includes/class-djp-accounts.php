@@ -120,6 +120,7 @@ class DJP_Accounts {
 
 	/** New booking: online → the logged-in user; made by staff → the account with that email, if any. */
 	public static function link_owner($id, $data) {
+		if (!empty($data['issuer'])) return; // invoices for others never go into a customer account
 		$uid = 0;
 		if (($data['source'] ?? '') === 'online' && is_user_logged_in()) $uid = get_current_user_id();
 		elseif (!empty($data['client']['email'])) { $u = get_user_by('email', $data['client']['email']); if ($u) $uid = $u->ID; }
@@ -128,7 +129,7 @@ class DJP_Accounts {
 
 	/** Opening an invoice link while logged in with the same email adds that booking to the account. */
 	public static function claim($b) {
-		if (!is_user_logged_in() || empty($b['id']) || get_post_meta($b['id'], '_djp_user', true)) return;
+		if (!is_user_logged_in() || empty($b['id']) || !empty($b['issuer']) || get_post_meta($b['id'], '_djp_user', true)) return;
 		$u = wp_get_current_user();
 		if (strtolower($u->user_email) === strtolower($b['client']['email'] ?? '')) update_post_meta($b['id'], '_djp_user', $u->ID);
 	}

@@ -9,9 +9,13 @@ $canPay = $status !== 'cancelled' && $b['balance'] > 0;
 $depositAvail = $canPay && $b['paid'] <= 0 && $q['deposit'] < $q['total'];
 $fmtTime = function ($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; };
 $justPaid = !empty($_GET['paid']);
-$bank = class_exists('DJP_Bank') ? DJP_Bank::get() : ['accounts' => [], 'note' => ''];
+$br = DJP_Issuers::brand($b);
+$bank = ['accounts' => $br['accounts'], 'note' => $br['note']];
+$s = array_merge($s, ['business_name' => $br['name'], 'business_addr' => $br['addr'], 'business_phone' => $br['phone'], 'business_email' => $br['email'], 'terms' => $br['terms'], 'thanks' => $br['thanks']]);
+$logo = $br['own'] ? $logo : $br['logo'];
+$hasEvent = !empty($e['type']) || !empty($e['date']) || !empty($e['venue']) || !empty($e['start']);
 $rcpts = class_exists('DJP_Bank') ? DJP_Bank::receipts($b) : [];
-$cardOn = class_exists('DJP_Woo') && DJP_Woo::has_gateway();
+$cardOn = $br['card'] && class_exists('DJP_Woo') && DJP_Woo::has_gateway();
 $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], 'rejected' => ['Not accepted', 'r-bad']];
 ?><!doctype html>
 <html <?php language_attributes(); ?>>
@@ -26,7 +30,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 </head>
 <body class="djp-inv-body">
 <div class="inv-top no-print">
-	<a class="inv-back" href="<?php echo esc_url(home_url('/')); ?>">← <?php echo esc_html($s['business_name']); ?></a>
+	<?php if ($br['own']) : ?><a class="inv-back" href="<?php echo esc_url(home_url('/')); ?>">← <?php echo esc_html($s['business_name']); ?></a><?php elseif ($br['website']) : ?><a class="inv-back" href="<?php echo esc_url($br['website']); ?>" rel="noopener">← <?php echo esc_html($s['business_name']); ?></a><?php else : ?><span class="inv-back"><?php echo esc_html($s['business_name']); ?></span><?php endif; ?>
 	<?php
 	$djp_link = DJP_Bookings::invoice_url($b);
 	$djp_txt = DJP_Messages::fill('{business} invoice {number} for {total}: {link}', DJP_Messages::vars($b));
@@ -58,7 +62,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 	<header class="inv-head">
 		<div class="inv-brand">
 			<?php if ($logo) : ?><img src="<?php echo esc_url($logo); ?>" alt="<?php echo esc_attr($s['business_name']); ?>" class="inv-logo"><?php else : ?><div class="inv-word"><?php echo esc_html($s['business_name']); ?></div><?php endif; ?>
-			<div class="inv-biz"><?php echo nl2br(esc_html($s['business_addr'])); ?><br><?php echo esc_html($s['business_phone']); ?> · <?php echo esc_html($s['business_email']); ?></div>
+			<div class="inv-biz"><?php echo implode('<br>', array_filter([nl2br(esc_html($s['business_addr'])), esc_html(implode(' · ', array_filter([$s['business_phone'], $s['business_email']]))), $br['own'] ? '' : esc_html(preg_replace('#^https?://#', '', untrailingslashit($br['website'])))])); ?></div>
 		</div>
 		<div class="inv-meta">
 			<div class="inv-kicker">Invoice</div>
@@ -76,13 +80,13 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 			<h3>Billed to</h3>
 			<p><strong><?php echo esc_html(trim($c['first'] . ' ' . $c['last'])); ?></strong><br><?php echo esc_html($c['email']); ?><br><?php echo esc_html($c['phone']); ?></p>
 		</div>
-		<div>
+		<?php if ($hasEvent) : ?><div>
 			<h3>Event</h3>
 			<p><strong><?php echo esc_html($e['type'] ?: 'Event'); ?></strong><?php if (!empty($e['guests'])) echo ' · ' . esc_html($e['guests']) . ' guests'; ?><br>
 			<?php if (!empty($e['date'])) echo esc_html(date_i18n('l, F j, Y', strtotime($e['date']))); ?><br>
 			<?php echo esc_html(trim($fmtTime($e['start'] ?? '') . ' – ' . $fmtTime($e['end'] ?? ''), ' –')); ?><?php if (!empty($e['hours'])) echo ' (' . esc_html(DJP_Pricing::num($e['hours'])) . ' hrs)'; ?><br>
 			<?php echo esc_html(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? '']))); ?></p>
-		</div>
+		</div><?php endif; ?>
 	</section>
 
 	<table class="inv-lines">
@@ -97,12 +101,12 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 
 	<div class="inv-bottom">
 		<div class="inv-notes">
-			<?php if (!empty($e['notes'])) : ?><h3>Your notes</h3><p><?php echo nl2br(esc_html($e['notes'])); ?></p><?php endif; ?>
+			<?php if (!empty($e['notes'])) : ?><h3><?php echo $br['own'] ? 'Your notes' : 'Notes'; ?></h3><p><?php echo nl2br(esc_html($e['notes'])); ?></p><?php endif; ?>
 			<?php if (!empty($b['payments'])) : ?>
 				<h3>Payments</h3>
 				<ul class="inv-pays"><?php foreach ($b['payments'] as $p) : ?><li><span><?php echo esc_html(date_i18n('M j, Y', $p['t'])); ?> · <?php echo esc_html($p['method']); ?></span><strong><?php echo esc_html(djp_money($p['amount'])); ?></strong></li><?php endforeach; ?></ul>
 			<?php endif; ?>
-			<h3>Terms</h3><p class="inv-terms"><?php echo nl2br(esc_html($s['terms'])); ?></p>
+			<?php if (trim($s['terms']) !== '') : ?><h3>Terms</h3><p class="inv-terms"><?php echo nl2br(esc_html($s['terms'])); ?></p><?php endif; ?>
 		</div>
 		<table class="inv-totals">
 			<tr><td>Subtotal</td><td><?php echo esc_html(djp_money($q['subtotal'])); ?></td></tr>
@@ -176,7 +180,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 	<section class="inv-paid-stamp"><span>PAID</span><p><?php echo esc_html($s['thanks']); ?></p></section>
 	<?php endif; ?>
 
-	<footer class="inv-foot">Questions about this invoice? Call <?php echo esc_html($s['business_phone']); ?> or email <a href="mailto:<?php echo esc_attr($s['business_email']); ?>"><?php echo esc_html($s['business_email']); ?></a>.</footer>
+	<?php if ($s['business_phone'] || $s['business_email']) : ?><footer class="inv-foot">Questions about this invoice? <?php if ($s['business_phone']) : ?>Call <?php echo esc_html($s['business_phone']); ?><?php endif; ?><?php if ($s['business_phone'] && $s['business_email']) echo ' or '; ?><?php if ($s['business_email']) : ?>email <a href="mailto:<?php echo esc_attr($s['business_email']); ?>"><?php echo esc_html($s['business_email']); ?></a><?php endif; ?>.</footer><?php endif; ?>
 </main>
 <script>
 (function(){

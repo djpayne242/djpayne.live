@@ -89,7 +89,7 @@ class DJP_Bank {
 		if (!$ok) return new WP_Error('x', 'Upload failed — please try again.');
 		@chmod($dest, 0640);
 		set_transient($rk, $n + 1, HOUR_IN_SECONDS);
-		$banks = self::get()['accounts'];
+		$banks = DJP_Issuers::brand($b)['accounts'];
 		$bi = is_numeric($bank) && isset($banks[(int) $bank]) ? self::label($banks[(int) $bank]) : '';
 		$r = ['id' => $rid, 'file' => $name, 'name' => sanitize_file_name((string) $file['name']), 'mime' => self::TYPES[$real === 'jpg' ? 'jpg' : $real], 'size' => $size,
 			'amount' => max(0, round((float) preg_replace('/[^0-9.]/', '', (string) $amount), 2)), 'bank' => $bi, 'note' => mb_substr(sanitize_text_field((string) $note), 0, 200), 't' => time(), 'status' => 'new'];
@@ -127,7 +127,7 @@ class DJP_Bank {
 	/** Staff view the file (inline). */
 	public static function r_file(WP_REST_Request $req) {
 		$b = DJP_Bookings::get((int) $req['bid']);
-		if (!$b) return new WP_Error('nf', 'Not found', ['status' => 404]);
+		if (!$b || DJP_Issuers::blocked($b)) return new WP_Error('nf', 'Not found', ['status' => 404]);
 		foreach (self::receipts($b) as $r) {
 			if ($r['id'] !== $req['rid']) continue;
 			$path = self::dir() . '/' . basename($r['file']);
@@ -146,6 +146,7 @@ class DJP_Bank {
 	/** Reject a receipt (approving happens when you record the payment with "Pay"). */
 	public static function r_decide(WP_REST_Request $req) {
 		$id = (int) $req['id'];
+		if (DJP_Issuers::blocked(DJP_Bookings::get($id))) return new WP_Error('nf', 'Not found', ['status' => 404]);
 		$p = $req->get_json_params();
 		$rid = sanitize_text_field($p['rid'] ?? '');
 		$reason = sanitize_textarea_field($p['reason'] ?? '');
@@ -155,8 +156,8 @@ class DJP_Bank {
 		DJP_Bookings::log($id, 'Receipt not accepted by ' . wp_get_current_user()->display_name . ($reason ? ': ' . $reason : ''));
 		$b = DJP_Bookings::get($id);
 		if (!empty($p['email']) && class_exists('DJP_Emails') && is_email($b['client']['email'] ?? '')) {
-			$intro = '<p>Hi ' . esc_html($b['client']['first']) . ',</p><p>We couldn\'t match the payment receipt you uploaded for invoice <b>' . esc_html($b['number']) . '</b> to a payment in our account' . ($reason ? ':</p><p><i>' . nl2br(esc_html($reason)) . '</i></p><p>' : '. ') . 'Please check it and upload it again, or call us at ' . esc_html(DJP_Settings::get('business_phone')) . '.</p>';
-			DJP_Emails::mail($b['client']['email'], 'About your payment receipt — ' . $b['number'], DJP_Emails::wrap($b, $intro, 'View invoice', DJP_Bookings::invoice_url($b) . '#bank'));
+			$intro = '<p>Hi ' . esc_html($b['client']['first']) . ',</p><p>We couldn\'t match the payment receipt you uploaded for invoice <b>' . esc_html($b['number']) . '</b> to a payment in our account' . ($reason ? ':</p><p><i>' . nl2br(esc_html($reason)) . '</i></p><p>' : '. ') . 'Please check it and upload it again, or contact ' . esc_html(DJP_Issuers::brand($b)['name']) . ' at ' . esc_html(DJP_Issuers::brand($b)['phone'] ?: DJP_Issuers::brand($b)['email']) . '.</p>';
+			DJP_Emails::mail($b['client']['email'], 'About your payment receipt — ' . $b['number'], DJP_Emails::wrap($b, $intro, 'View invoice', DJP_Bookings::invoice_url($b) . '#bank'), $b);
 		}
 		return ['ok' => true, 'booking' => DJP_FrontAdmin::booking_public($b)];
 	}

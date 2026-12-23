@@ -16,10 +16,11 @@ class DJP_Bookings {
 		register_post_type(self::PT, ['public' => false, 'show_ui' => false, 'label' => 'Bookings', 'supports' => ['title']]);
 	}
 
-	public static function next_number() {
-		$prefix = DJP_Settings::get('invoice_prefix') ?: 'DJP';
+	public static function next_number($prefix = '') {
+		$own = !$prefix;
+		$prefix = $prefix ?: (DJP_Settings::get('invoice_prefix') ?: 'DJP');
 		$year = wp_date('Y');
-		$key = 'djp_seq_' . $year;
+		$key = $own ? 'djp_seq_' . $year : 'djp_seq_' . strtolower($prefix) . '_' . $year;
 		$n = (int) get_option($key, 0) + 1;
 		update_option($key, $n, false);
 		return sprintf('%s-%s-%04d', $prefix, $year, $n);
@@ -31,7 +32,8 @@ class DJP_Bookings {
 		if (!empty($d['event']['hours'])) $hours = (float) $d['event']['hours'];
 		$quote = DJP_Pricing::quote($d['items'] ?? [], $hours, $d['opts'] ?? []);
 		if (empty($quote['lines'])) return new WP_Error('djp_empty', 'Please choose at least one package, service or add-on.');
-		$number = self::next_number();
+		$iss = !empty($d['issuer']) && class_exists('DJP_Issuers') ? DJP_Issuers::get($d['issuer']) : null;
+		$number = self::next_number($iss ? $iss['prefix'] : '');
 		$data = [
 			'number' => $number,
 			'key' => wp_generate_password(24, false, false),
@@ -48,8 +50,9 @@ class DJP_Bookings {
 			'payments' => [],
 			'due' => $d['due'] ?? (!empty($d['event']['date']) ? min(strtotime($d['event']['date']), time() + DAY_IN_SECONDS * (int) DJP_Settings::get('due_days')) : time() + DAY_IN_SECONDS * (int) DJP_Settings::get('due_days')),
 			'notes_admin' => $d['notes_admin'] ?? '',
-			'log' => [['t' => time(), 'm' => ($d['source'] ?? 'online') === 'admin' ? 'Invoice created by staff' : 'Booked online']],
+			'log' => [['t' => time(), 'm' => ($d['source'] ?? 'online') === 'admin' ? ($iss ? 'Invoice created by staff for ' . $iss['name'] : 'Invoice created by staff') : 'Booked online']],
 		];
+		if ($iss) { $data['issuer'] = $d['issuer']; $data['issuer_snap'] = $iss; }
 		$id = wp_insert_post([
 			'post_type' => self::PT, 'post_status' => 'publish',
 			'post_title' => $number . ' — ' . trim(($d['client']['first'] ?? '') . ' ' . ($d['client']['last'] ?? '')),
@@ -60,6 +63,7 @@ class DJP_Bookings {
 		update_post_meta($id, '_djp_date', $d['event']['date'] ?? '');
 		update_post_meta($id, '_djp_status', 'unpaid');
 		update_post_meta($id, '_djp_email', strtolower($d['client']['email'] ?? ''));
+		if ($iss) update_post_meta($id, '_djp_issuer', $d['issuer']);
 		do_action('djp_booking_created', $id, $data);
 		return $id;
 	}
@@ -132,7 +136,7 @@ class DJP_Bookings {
 	public static function full_dates() {
 		$per = max(1, (int) DJP_Settings::get('per_day'));
 		$ids = get_posts(['post_type' => self::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any',
-			'meta_query' => [['key' => '_djp_status', 'value' => ['deposit', 'paid'], 'compare' => 'IN'], ['key' => '_djp_date', 'value' => wp_date('Y-m-d'), 'compare' => '>=']]]);
+			'meta_query' => [['key' => '_djp_status', 'value' => ['deposit', 'paid'], 'compare' => 'IN'], ['key' => '_djp_date', 'value' => wp_date('Y-m-d'), 'compare' => '>='], ['key' => '_djp_issuer', 'compare' => 'NOT EXISTS']]]);
 		$count = [];
 		foreach ($ids as $id) { $dt = get_post_meta($id, '_djp_date', true); if ($dt) $count[$dt] = ($count[$dt] ?? 0) + 1; }
 		$full = [];
