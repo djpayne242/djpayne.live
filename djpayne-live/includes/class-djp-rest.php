@@ -29,6 +29,7 @@ class DJP_REST {
 			'tax_pct' => $s['tax_on'] ? (float) $s['tax_pct'] : 0, 'tax_label' => $s['tax_label'],
 			'min_date' => wp_date('Y-m-d', time() + DAY_IN_SECONDS * (int) $s['min_notice_days']),
 			'event_types' => DJP_Settings::event_types(), 'full' => DJP_Bookings::full_dates(),
+			'busy' => array_map(function ($x) { return [$x['s'], $x['e']]; }, DJP_Bookings::busy()), // times only — no names
 			'pay_ready' => DJP_Woo::active(),
 		];
 	}
@@ -94,6 +95,12 @@ class DJP_REST {
 			elseif (in_array($event['date'], DJP_Bookings::full_dates(), true)) $errors['date'] = 'Sorry, that date is fully booked. Please choose another date.';
 		}
 		if (!preg_match('/^\d{1,2}:\d{2}$/', $event['start']) || !preg_match('/^\d{1,2}:\d{2}$/', $event['end'])) $errors['start'] = 'Choose start and end times.';
+		elseif (empty($errors['date']) && ($cf = DJP_Bookings::conflicts($event))) {
+			$tm = function ($t) { return date_i18n('g:i A', strtotime('2000-01-01 ' . $t)); };
+			$slots = [];
+			foreach ($cf as $x) { $bb = DJP_Bookings::get($x['id']); $slots[] = $tm($bb['event']['start'] ?? '00:00') . ' – ' . $tm($bb['event']['end'] ?? '00:00'); }
+			$errors['start'] = 'Sorry — we\'re already booked ' . implode(' and ', array_unique($slots)) . ' around that date, so this time overlaps. Please choose a time that doesn\'t overlap, or call ' . DJP_Settings::get('business_phone') . ' and we\'ll see what we can do.';
+		}
 		if ($event['type'] === '') $errors['type'] = 'Choose your event type.';
 		if (DJP_Settings::get('f_venue') && DJP_Settings::get('f_address_req') && $event['address'] === '') $errors['address'] = 'Enter the event address.';
 		$items = self::items($p['items'] ?? []);

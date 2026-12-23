@@ -269,7 +269,9 @@ function djl_sec_hero($v) {
 	$n = count($slides);
 	echo '<section class="hero djl-hero" data-autoplay="' . (int) max(3, (int) $v['autoplay']) . '">';
 	echo '<div class="hero-bg" aria-hidden="true">';
-	foreach ($slides as $i => $s) echo '<div class="hb f-' . esc_attr($s['focus'] ?: 'right') . ($i === 0 ? ' on' : '') . (strpos((string) $s['image'], 'hero-dj-payne') !== false ? ' hb-payne' : '') . '" style="background-image:url(' . esc_url($s['image']) . ')"></div>';
+	// Speed: only the first slide's photo loads with the page; the others load right after.
+	foreach ($slides as $i => $s) echo '<div class="hb f-' . esc_attr($s['focus'] ?: 'right') . ($i === 0 ? ' on' : '') . (strpos((string) $s['image'], 'hero-dj-payne') !== false ? ' hb-payne' : '') . '"' . ($i === 0 ? ' style="background-image:url(' . esc_url($s['image']) . ')"' : ' data-bg="' . esc_url($s['image']) . '"') . '></div>';
+	if ($n > 1) echo '<script>(function(){function g(){document.querySelectorAll(".hb[data-bg]").forEach(function(e){e.style.backgroundImage="url("+e.getAttribute("data-bg")+")";e.removeAttribute("data-bg");});}if(document.readyState==="complete")setTimeout(g,200);else addEventListener("load",function(){setTimeout(g,200);});})();</script>';
 	echo '</div><div class="wrap hero-in"><div class="hero-slides">';
 	foreach ($slides as $i => $s) {
 		echo '<div class="hero-copy' . ($i === 0 ? ' on' : '') . '"' . ($i ? ' aria-hidden="true"' : '') . '>';

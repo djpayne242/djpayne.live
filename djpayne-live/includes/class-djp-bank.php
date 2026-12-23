@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) exit;
 class DJP_Bank {
 	const OPT = 'djp_bank';
 	const MAX_MB = 10;
+	const WARN = 'ABSOLUTELY NO CHEQUES';
 	const TYPES = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'heic' => 'image/heic', 'heif' => 'image/heif', 'pdf' => 'application/pdf'];
 
 	public static function init() {
@@ -21,6 +22,7 @@ class DJP_Bank {
 		return [
 			'note' => 'Please use your invoice number {number} as the transfer reference, then upload a copy of your receipt below.',
 			'accounts' => [], // entered in DJ Admin → Settings → Bank transfer details (kept out of the code on purpose)
+			'warn' => self::WARN,
 		];
 	}
 	public static function fields() {
@@ -29,16 +31,21 @@ class DJP_Bank {
 	public static function get() {
 		$o = get_option(self::OPT, null);
 		if (!is_array($o)) return self::defaults();
-		return array_merge(['note' => '', 'accounts' => []], $o);
+		return array_merge(['note' => '', 'accounts' => [], 'warn' => self::WARN], $o);
 	}
-	public static function save($in) {
+	/** Clean bank rows (drops empty ones). */
+	public static function rows($list, $max = 6) {
 		$acc = [];
-		foreach (array_slice((array) ($in['accounts'] ?? []), 0, 6) as $a) {
+		foreach (array_slice((array) $list, 0, $max) as $a) {
 			$row = [];
-			foreach (array_keys(self::fields()) as $k) $row[$k] = sanitize_text_field(wp_unslash($a[$k] ?? ''));
+			foreach (array_keys(self::fields()) as $k) $row[$k] = sanitize_text_field(wp_unslash((string) ($a[$k] ?? '')));
 			if ($row['bank'] !== '' || $row['number'] !== '') $acc[] = $row;
 		}
-		$out = ['note' => sanitize_textarea_field(wp_unslash($in['note'] ?? '')), 'accounts' => $acc];
+		return $acc;
+	}
+	public static function save($in) {
+		$acc = self::rows($in['accounts'] ?? []);
+		$out = ['note' => sanitize_textarea_field(wp_unslash($in['note'] ?? '')), 'accounts' => $acc, 'warn' => sanitize_text_field(wp_unslash((string) ($in['warn'] ?? self::WARN)))];
 		update_option(self::OPT, $out, false);
 		return $out;
 	}

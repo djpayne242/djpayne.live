@@ -2,6 +2,12 @@
 
 The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** for packages, online booking, instant invoices, credit-card payment through WooCommerce, and the front-end admin page.
 
+## 1.13.0 (plugin) + 1.11.0 (theme) — Speed, double bookings, banks per invoice, customer account
+- **⚡ Speed** (DJ Admin → Speed): built-in page cache for visitors (or one click to install the free LiteSpeed Cache plugin), WooCommerce files only on shop pages, no unused block/emoji/jQuery Migrate files, WebP photos (theme photos converted, ~40% smaller), lazy images, only the first hero slide loads up front, database clean-up and a live speed test. Cached pages still pass the security firewall and headers.
+- **Double bookings:** customers can't book a time that overlaps another booking (form explains, times only). In DJ Admin you're asked first and can **accept a double booking** — it's saved, shows on the calendar, gets a ⚠ Double booking tag and filter, and a **VIP special-attention email** goes to you.
+- **Banks on each invoice:** tick which bank accounts show on an invoice, add another bank just for that invoice (or save it for next time). **ABSOLUTELY NO CHEQUES** shows in bold red under the bank details on the invoice, PDF and emails (editable in Settings). DJ Admin warns when no bank details are saved.
+- **Customer account:** new **Invoices** tab (view, pay, ⬇ PDF), clickable summary boxes, and WooCommerce's My account pages (Orders, Downloads, Addresses, Account details, Payment methods) now open the matching part of the customer's DJ Payne account instead of empty shop pages.
+
 ## 1.12.1 — End date, event name, Change prices
 - **End date + end time** on invoices: events can run past midnight (11:00 PM → 2:00 AM) or over several days. The end date fills in automatically when the end time is earlier than the start; hours are worked out from the real start and end. Shown on the invoice, emails, DJ Admin, customer accounts and the calendar.
 - **Event name** (optional) — shown as a big heading at the top of the invoice, in emails and in DJ Admin.

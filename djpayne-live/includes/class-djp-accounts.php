@@ -29,6 +29,8 @@ class DJP_Accounts {
 		add_action('init', [__CLASS__, 'assets']);
 		add_shortcode('djp_account', [__CLASS__, 'shortcode']);
 		add_action('template_redirect', [__CLASS__, 'nocache'], 1);
+		add_action('template_redirect', [__CLASS__, 'woo_account'], 2);
+		add_filter('woocommerce_account_menu_items', [__CLASS__, 'woo_menu'], 99);
 		add_action('rest_api_init', [__CLASS__, 'routes']);
 		add_filter('login_redirect', [__CLASS__, 'login_redirect'], 20, 3);
 		add_action('admin_init', [__CLASS__, 'keep_out_of_admin'], 1);
@@ -56,6 +58,29 @@ class DJP_Accounts {
 	}
 
 	/** The account page shows personal data and forms: never cache it. */
+	/**
+	 * WooCommerce's "My account" pages (Orders, Downloads, Addresses…) are shop pages with nothing about DJ bookings.
+	 * Send customers to the matching part of their real account instead. Password reset and log out stay with WooCommerce.
+	 */
+	public static function woo_account() {
+		if (!function_exists('is_account_page') || !is_account_page() || is_page('account')) return;
+		if (is_wc_endpoint_url('customer-logout') || is_wc_endpoint_url('lost-password') || !empty($_GET['reset-link-sent']) || !empty($_GET['show-reset-form']) || isset($_GET['key']) && isset($_GET['login'])) return;
+		$map = ['orders' => 'invoices', 'view-order' => 'invoices', 'downloads' => 'invoices', 'edit-address' => 'details', 'edit-account' => 'details', 'payment-methods' => 'payments', 'add-payment-method' => 'payments'];
+		$to = 'bookings';
+		foreach ($map as $ep => $sec) if (is_wc_endpoint_url($ep)) { $to = $sec; break; }
+		if (is_wc_endpoint_url('view-order') && is_user_logged_in()) {
+			$oid = absint(get_query_var('view-order'));
+			$o = $oid ? wc_get_order($oid) : null;
+			if ($o && (int) $o->get_customer_id() === get_current_user_id() && ($bid = (int) $o->get_meta('_djp_booking')) && ($b = DJP_Bookings::get($bid))) { wp_safe_redirect(DJP_Bookings::invoice_url($b)); exit; }
+		}
+		wp_safe_redirect(djp_account_url() . '#' . $to);
+		exit;
+	}
+	/** Same menu as the account dashboard, in case a WooCommerce page shows it. */
+	public static function woo_menu($items) {
+		return ['dashboard' => 'Your events', 'orders' => 'Invoices', 'payment-methods' => 'Payments', 'edit-account' => 'Your details', 'customer-logout' => $items['customer-logout'] ?? 'Log out'];
+	}
+
 	public static function nocache() {
 		if (!is_page('account')) return;
 		nocache_headers();
@@ -455,13 +480,13 @@ class DJP_Accounts {
 
 	<?php if ($list) : ?>
 	<div class="acc-stats<?php echo $next ? ' has-next' : ''; ?>">
-		<div><small>Coming up</small><b><?php echo count(array_filter($upcoming, function ($b) { return $b['status'] !== 'cancelled'; })); ?></b><span><?php echo count($upcoming) === 1 ? 'event' : 'events'; ?></span></div>
-		<div class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Amount owed</small><b><?php echo esc_html(djp_money($due)); ?></b><span><?php echo $due > 0 ? 'across your bookings' : 'nothing to pay'; ?></span></div>
-		<?php if ($showPay) : ?><div><small>Paid so far</small><b><?php echo esc_html(djp_money($paid)); ?></b><span>thank you!</span></div><?php endif; ?>
+		<a href="#bookings" data-accgo="bookings"><small>Coming up</small><b><?php echo count(array_filter($upcoming, function ($b) { return $b['status'] !== 'cancelled'; })); ?></b><span><?php echo count($upcoming) === 1 ? 'event' : 'events'; ?> · view →</span></a>
+		<a href="#invoices" data-accgo="invoices" class="<?php echo $due > 0 ? 'due' : ''; ?>"><small>Amount owed</small><b><?php echo esc_html(djp_money($due)); ?></b><span><?php echo $due > 0 ? 'see invoices →' : 'nothing to pay · invoices →'; ?></span></a>
+		<?php if ($showPay) : ?><a href="#payments" data-accgo="payments"><small>Paid so far</small><b><?php echo esc_html(djp_money($paid)); ?></b><span>thank you! · payments →</span></a><?php endif; ?>
 	</div>
 	<?php endif; ?>
 
-	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Your events</a><?php if ($showPay) : ?><a href="#payments">Payments</a><?php endif; ?><a href="#details">Your details</a></nav>
+	<nav class="acc-nav" aria-label="Account sections"><a href="#bookings" class="on">Your events</a><a href="#invoices">Invoices<?php if ($list) : ?> <em><?php echo count($list); ?></em><?php endif; ?></a><?php if ($showPay) : ?><a href="#payments">Payments</a><?php endif; ?><a href="#details">Your details</a></nav>
 
 	<section class="acc-sec" id="bookings" data-sec>
 		<?php if (!$list) : ?>
@@ -479,6 +504,25 @@ class DJP_Accounts {
 					<div class="acc-past-in"><?php foreach ($past as $b) self::render_card($b, $today); ?></div>
 				</details>
 			<?php endif; ?>
+		<?php endif; ?>
+	</section>
+
+	<section class="acc-sec" id="invoices" data-sec hidden>
+		<?php if (!$list) : ?><div class="acc-empty"><b>No invoices yet.</b><p>Book your event and your invoice shows up right here — view it, pay it or save it as a PDF.</p><a class="acc-btn red" href="<?php echo esc_url($book); ?>">Book a DJ</a></div>
+		<?php else : ?>
+		<div class="acc-invs">
+			<?php foreach ($list as $b) : $e = $b['event']; $url = DJP_Bookings::invoice_url($b); ?>
+			<div class="acc-inv">
+				<div class="acc-inv-main">
+					<span class="acc-inv-num"><?php echo esc_html($b['number']); ?></span>
+					<b><?php echo esc_html(!empty($e['name']) ? $e['name'] : ($e['type'] ?: 'Event')); ?></b>
+					<small><?php echo esc_html(!empty($e['date']) ? DJP_Bookings::when($e) : 'Date to be set'); ?></small>
+				</div>
+				<div class="acc-inv-amt"><b><?php echo esc_html(djp_money($b['quote']['total'])); ?></b><?php if ($b['status'] === 'cancelled') : ?><small>Cancelled</small><?php elseif ($b['balance'] > 0) : ?><small class="due"><?php echo esc_html(djp_money($b['balance'])); ?> due</small><?php else : ?><small class="ok">Paid in full</small><?php endif; ?></div>
+				<div class="acc-inv-btns"><a class="acc-btn <?php echo $b['balance'] > 0 && $b['status'] !== 'cancelled' ? 'red' : 'ghost'; ?> sm" href="<?php echo esc_url($url); ?>"><?php echo $b['balance'] > 0 && $b['status'] !== 'cancelled' ? 'View &amp; pay' : 'View'; ?></a><a class="acc-btn ghost sm" href="<?php echo esc_url(add_query_arg('print', '1', $url)); ?>" target="_blank" rel="noopener">⬇ PDF</a></div>
+			</div>
+			<?php endforeach; ?>
+		</div>
 		<?php endif; ?>
 	</section>
 

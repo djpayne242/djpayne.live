@@ -248,6 +248,29 @@ class DJP_FrontAdmin {
 		$id = (int) ($req['id'] ?? 0);
 		$issuer = sanitize_key((string) ($req->get_json_params()['issuer'] ?? ''));
 		if ($issuer && !DJP_Issuers::get($issuer)) return self::err('That "Invoice from" profile no longer exists — pick another.');
+		// Bank accounts on this invoice: untick saved ones, add other banks (optionally saved for next time)
+		$bp = (array) ($req->get_json_params()['bank'] ?? []);
+		$bankOv = null;
+		if ($bp) {
+			$hide = array_values(array_filter(array_map(function ($x) { return sanitize_text_field((string) $x); }, (array) ($bp['hide'] ?? []))));
+			$extra = DJP_Bank::rows($bp['extra'] ?? []);
+			foreach ($extra as $x) if ($x['number'] === '' || $x['bank'] === '') return self::err('Each extra bank needs at least the bank name and account number.');
+			$keep = !empty($bp['save']) && $extra;
+			if ($keep) {
+				$iss0 = $id ? (DJP_Bookings::get($id)['issuer'] ?? '') : $issuer;
+				if ($iss0 && ($ip = DJP_Issuers::get($iss0))) {
+					$all = DJP_Issuers::all(); $have = array_column($ip['accounts'], 'number');
+					foreach ($extra as $x) if (!in_array($x['number'], $have, true)) $all[$iss0]['accounts'][] = $x;
+					update_option(DJP_Issuers::OPT, $all, false);
+				} else {
+					$bk = DJP_Bank::get(); $have = array_column($bk['accounts'], 'number');
+					foreach ($extra as $x) if (!in_array($x['number'], $have, true)) $bk['accounts'][] = $x;
+					DJP_Bank::save($bk);
+				}
+				$extra = [];
+			}
+			$bankOv = ($hide || $extra) ? ['hide' => $hide, 'extra' => $extra] : null;
+		}
 		$next = sanitize_key((string) ($req->get_param('next') ?: 'view'));
 		if ($client['first'] === '') return self::err('Please enter the client\'s first name.');
 		if (!is_email($client['email'])) return self::err('Please enter the client\'s email address.');
@@ -255,20 +278,38 @@ class DJP_FrontAdmin {
 		$event['end_date'] = $event['date'] ? DJP_Bookings::end_date($event) : '';
 		if ($event['date'] && $event['start'] && $event['end'] && !DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end'])) return self::err('The event has to end after it starts — check the end date and end time.');
 		$hours = DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end']);
+		// Time clash with your other bookings? Ask first — you can accept it as a double booking.
+		$isOther = $issuer || ($id && !empty(DJP_Bookings::get($id)['issuer']));
+		$clash = (!$isOther && $event['date'] && $event['start'] && $event['end']) ? DJP_Bookings::conflicts($event, $id) : [];
+		$wasClash = $id ? array_column(DJP_Bookings::conflicts(DJP_Bookings::get($id)['event'] ?? [], $id), 'id') : [];
+		if ($clash && array_diff(array_column($clash, 'id'), $wasClash) && empty($req->get_json_params()['allow_double'])) {
+			return new WP_Error('djp_conflict', 'This time overlaps another booking.', ['status' => 409, 'conflicts' => $clash]);
+		}
 		if (!DJP_Pricing::quote($items, $hours, $opts)['lines']) return self::err('Add at least one package, service, add-on or custom line.');
 		if ($id) {
 			$b = DJP_Bookings::get($id);
 			if (!$b) return self::err('Invoice not found.', 404);
 			$b['client'] = $client; $b['event'] = array_merge($b['event'], $event);
+			if ($bp) { if ($bankOv) $b['bank'] = $bankOv; else unset($b['bank']); }
 			DJP_Bookings::save($id, $b);
 			DJP_Bookings::reprice($id, $items, $hours, $opts);
 			$msg = 'Invoice ' . $b['number'] . ' saved';
 		} else {
-			$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => $opts, 'source' => 'admin', 'send_now' => false, 'issuer' => $issuer]);
+			$id = DJP_Bookings::create(['client' => $client, 'event' => $event, 'items' => $items, 'opts' => $opts, 'source' => 'admin', 'send_now' => false, 'issuer' => $issuer, 'bank' => $bankOv]);
 			if (is_wp_error($id)) return self::err($id->get_error_message());
 			$msg = 'Invoice ' . DJP_Bookings::get($id)['number'] . ' created';
 		}
 		$b = DJP_Bookings::get($id);
+		if ($clash) {
+			$newIds = array_diff(array_column($clash, 'id'), $wasClash);
+			if ($newIds) {
+				DJP_Bookings::log($id, '⚠ Accepted as a double booking (overlaps ' . implode(', ', array_column($clash, 'number')) . ') by ' . wp_get_current_user()->display_name);
+				foreach ($clash as $x) if (in_array($x['id'], $newIds, true)) DJP_Bookings::log($x['id'], '⚠ Double booked with ' . $b['number']);
+				DJP_Emails::vip_double($id, $clash);
+				$msg .= ' — ⚠ double booking: VIP alert emailed to you';
+			}
+			$b = DJP_Bookings::get($id);
+		}
 		$out = ['booking' => self::booking_out($b)];
 		if ($next === 'email') $msg .= DJP_Emails::send_invoice($id) ? ' and emailed to ' . $client['email'] : ' — but the email could not be sent';
 		if ($next === 'pay') {
@@ -340,6 +381,8 @@ class DJP_FrontAdmin {
 			'songs' => (array) ($b['songs'] ?? []),
 			'items' => array_values((array) ($b['items'] ?? [])), 'opts' => (array) ($b['opts'] ?? []),
 			'edit' => djp_is_owner(),
+			'bank' => $b['bank'] ?? null,
+			'double' => empty($b['issuer']) && $b['status'] !== 'cancelled' ? array_map(function ($x) { return ['id' => $x['id'], 'number' => $x['number'], 'name' => $x['name'], 'when' => $x['when']]; }, DJP_Bookings::conflicts($b['event'], $b['id'])) : [],
 			'issuer' => !empty($b['issuer']) ? ['id' => $b['issuer'], 'name' => DJP_Issuers::brand($b)['name'], 'card' => DJP_Issuers::brand($b)['card']] : null,
 			'canDelete' => DJP_Bookings::can_delete($b), 'hiddenByCustomer' => (bool) get_post_meta($b['id'], '_djp_cust_hidden', true),
 			'share' => ['sms' => DJP_Messages::text('sms_invoice', $b), 'remind' => DJP_Messages::text('sms_reminder', $b), 'wa' => DJP_Messages::wa_number($b['client']['phone'] ?? ''), 'tel' => preg_replace('/[^\d+]/', '', (string) ($b['client']['phone'] ?? '')), 'pdf' => add_query_arg('print', '1', DJP_Bookings::invoice_url($b))],

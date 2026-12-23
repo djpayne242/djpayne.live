@@ -137,6 +137,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 			</div>
 		<?php endforeach; ?>
 		</div>
+		<?php if (!empty($br['warn'])) : ?><p class="inv-bank-warn"><?php echo esc_html($br['warn']); ?></p><?php endif; ?>
 		<?php if ($bank['note']) : ?><p class="inv-bank-note"><?php echo esc_html(str_replace('{number}', $b['number'], $bank['note'])); ?></p><?php endif; ?>
 
 		<?php if ($rcpts) : ?>

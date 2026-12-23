@@ -1,6 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
-define('DJL_VER', '1.10.0');
+define('DJL_VER', '1.11.0');
 
 /* ---------- options (Appearance → Customize → DJ Payne Live) ---------- */
 function djl_defaults() {
@@ -58,6 +58,7 @@ add_action('wp_enqueue_scripts', function () {
 }, 20);
 
 add_action('wp_head', function () {
+	echo '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' . "\n";
 	echo '<link rel="icon" href="' . esc_url(djl_img('djp-mark.png')) . '">' . "\n";
 	echo '<meta name="theme-color" content="#0a0a0b">' . "\n";
 }, 2);

@@ -83,6 +83,8 @@
     root.querySelectorAll('[data-sec]').forEach(function (s) { s.hidden = s.id !== id; });
     nav.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + id); });
   }
+  root.addEventListener('click', function (e) { var g = e.target.closest('[data-accgo]'); if (!g || !nav.length) return; e.preventDefault(); history.replaceState(null, '', '#' + g.dataset.accgo); sec(g.dataset.accgo); var n = root.querySelector('.acc-nav'); if (n) n.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+  window.addEventListener('hashchange', function () { if (nav.length) sec(location.hash.slice(1) || 'bookings'); });
   if (nav.length) {
     nav.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', a.getAttribute('href')); sec(a.getAttribute('href').slice(1)); }); });
     sec(location.hash.slice(1) || 'bookings');

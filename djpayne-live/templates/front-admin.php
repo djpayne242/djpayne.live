@@ -40,6 +40,7 @@ if (!defined('ABSPATH')) exit;
 		<a href="#security" data-tab="security" class="fa-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.6-3.4 8.3-8 9-4.6-.7-8-4.4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg><span>SSL &amp; security</span></a>
 		<a href="#messages" data-tab="messages" class="fa-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>Emails &amp; texts</span></a>
 		<a href="#seo" data-tab="seo" class="fa-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5L16 16M8.5 11l2 2 3.5-4"/></svg><span>SEO</span></a>
+		<a href="#speed" data-tab="speed" class="fa-sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg><span>Speed</span></a>
 		<?php endif; ?>
 	</div>
 	<button type="button" class="fa-menu-sw" data-act="menupos" title="Move the menu"><?php echo $boot['menu'] === 'top' ? '⇤ Menu on the left' : '⇡ Menu on top'; ?></button>

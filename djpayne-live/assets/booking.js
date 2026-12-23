@@ -171,6 +171,16 @@
       if (!val('date')) return ['Choose your event date.', 'date'];
       if (val('date') < S.min_date) return ['Online bookings need a little notice — choose ' + new Date(S.min_date + 'T12:00:00').toLocaleDateString() + ' or later, or call us.', 'date'];
       if ((S.full || []).indexOf(val('date')) > -1) return ['Sorry, that date is fully booked. Please pick another date.', 'date'];
+      if (val('start') && val('end') && S.busy && S.busy.length) {
+        var pad = function (t) { return t.length === 4 ? '0' + t : t; }, st = pad(val('start')), en = pad(val('end')), d0 = val('date');
+        var d1 = d0; if (en <= st) { var nx = new Date(d0 + 'T12:00:00'); nx.setDate(nx.getDate() + 1); d1 = nx.getFullYear() + '-' + ('0' + (nx.getMonth() + 1)).slice(-2) + '-' + ('0' + nx.getDate()).slice(-2); }
+        var a = d0 + ' ' + st, b = d1 + ' ' + en;
+        var hit = S.busy.filter(function (x) { return a < x[1] && x[0] < b; });
+        if (hit.length) {
+          var t12 = function (s) { var p = s.slice(11).split(':'), h = +p[0]; return (h % 12 || 12) + ':' + p[1] + ' ' + (h >= 12 ? 'PM' : 'AM'); };
+          return ['Sorry — we\'re already booked ' + hit.map(function (x) { return t12(x[0]) + ' – ' + t12(x[1]); }).join(' and ') + ' around that date, so this time overlaps. Please choose a time that doesn\'t overlap, or call us and we\'ll see what we can do.', 'start'];
+        }
+      }
       if (!hours()) return ['Choose your start and end times.', 'start'];
       var ad = form.elements.address; if (ad && ad.required && !val('address')) return ['Enter the event address.', 'address'];
     }

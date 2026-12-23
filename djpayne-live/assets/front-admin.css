@@ -599,3 +599,42 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
 .fa-iv-span b{color:var(--ink)}
 .fa-iv-span .bad{color:#ff8a8d;font-weight:700}
 .fa-evname{color:var(--ink);font-weight:800}
+
+/* 1.12.2 — banks on each invoice + red warning */
+.fa-iv-bank h3 small{font-weight:600;text-transform:none;letter-spacing:0;margin-left:6px}
+.fa-iv-banks{display:grid;gap:8px;margin:8px 0 12px}
+.fa-iv-bk{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;position:relative}
+.fa-iv-bk input{position:absolute;opacity:0;left:0;top:0;width:1px;height:1px}
+.fa-iv-bk i{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center}
+.fa-iv-bk input:checked+i{background:var(--red);border-color:var(--red)}
+.fa-iv-bk input:checked+i:after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.fa-iv-bk input:focus-visible+i{outline:2px solid #fff;outline-offset:2px}
+.fa-iv-bk:has(input:checked){border-color:rgba(227,27,35,.6);background:rgba(227,27,35,.07)}
+.fa-iv-bk span{display:flex;flex-direction:column;min-width:0}.fa-iv-bk small{color:var(--mut);font-size:12.5px;word-break:break-word}
+.fa-iv-xb{border:1px dashed rgba(120,170,255,.5);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.fa-iv-xb-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.fa-iv-xsave{margin-top:12px}
+.fa-iv-redwarn{margin:14px 0 0;padding:10px 12px;border:2px solid #e31b23;border-radius:10px;background:rgba(227,27,35,.1);color:#ff5a5f;font-weight:800;letter-spacing:.03em;text-align:center}
+.fa-redwarn{color:#ff5a5f!important;font-weight:800!important}
+.fa-nobank{border-color:rgba(227,27,35,.55)!important}
+
+/* 1.12.2 — double bookings */
+.fa-tag.dbl{background:#e31b23;color:#fff}
+.fa-dbl-note{border-color:rgba(227,27,35,.7)!important;background:rgba(227,27,35,.12)!important}
+.fa-dblmodal .fa-sheet{max-width:560px}
+.fa-dbl-lead{margin:0 0 10px}
+.fa-dbl-it{position:relative;padding:12px 14px;border:1px solid rgba(227,27,35,.55);background:rgba(227,27,35,.08);border-radius:12px;margin-bottom:8px;line-height:1.45}
+.fa-dbl-it span{font-weight:700}.fa-dbl-it small{color:var(--mut)}
+.fa-dbl-it em{position:absolute;top:10px;right:12px;font-style:normal;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#ffb3b5}
+
+/* 1.13 — Speed */
+.fa-sp-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.fa-sp-hd h2{margin:0}
+.fa-sp-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-top:10px}
+.fa-sp-rows{margin-top:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fa-sp-row{display:grid;grid-template-columns:1.2fr 1fr 1.3fr .8fr 1.4fr;gap:10px;padding:10px 14px;border-top:1px solid var(--line);align-items:center;font-size:14px}
+.fa-sp-row:first-child{border-top:0}
+.fa-sp-row.th{background:rgba(255,255,255,.04);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.fa-sp-row small{color:var(--mut);font-size:11.5px}
+.fa-sp-row .g,.fa-hint .g{color:#4ade80;font-weight:800}.fa-sp-row .y,.fa-hint .y{color:#facc15;font-weight:800}.fa-sp-row .r,.fa-hint .r{color:#ff8a8d;font-weight:800}
+@media (max-width:760px){.fa-sp-opts{grid-template-columns:1fr}.fa-sp-row{grid-template-columns:1fr 1fr;font-size:13px}.fa-sp-row.th{display:none}.fa-sp-row>span:first-child{grid-column:1/-1}}

@@ -35,6 +35,40 @@ class DJP_Emails {
 		return $ok;
 	}
 
+	/** ⚠️ VIP alert to you when you accept a double booking. */
+	public static function vip_double($id, $conflicts) {
+		$b = DJP_Bookings::get($id);
+		$s = DJP_Settings::all();
+		$to = $s['notify_email'] ?: $s['business_email'];
+		if (!$b || !is_email($to)) return false;
+		$e = $b['event'];
+		$row = function ($label, $x) {
+			return '<tr><td style="padding:12px 14px;border:1px solid #f1c4c6;background:#fff">'
+				. '<div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#e31b23;font-weight:700">' . esc_html($label) . '</div>'
+				. '<div style="font-size:16px;font-weight:700;margin-top:3px">' . esc_html($x['name']) . ' · ' . esc_html($x['number']) . '</div>'
+				. ($x['event_name'] ? '<div style="font-weight:600">' . esc_html($x['event_name']) . '</div>' : '')
+				. '<div>' . esc_html(trim($x['type'] . ' · ' . $x['when'], ' ·')) . '</div>'
+				. ($x['venue'] ? '<div style="color:#555">' . esc_html($x['venue']) . '</div>' : '')
+				. '<div style="color:#555">' . esc_html(trim($x['phone'] . ' · ' . $x['status'], ' ·')) . '</div></td></tr>';
+		};
+		$new = ['name' => trim($b['client']['first'] . ' ' . $b['client']['last']), 'number' => $b['number'], 'event_name' => $e['name'] ?? '', 'type' => $e['type'] ?? '', 'when' => DJP_Bookings::when($e), 'venue' => trim(implode(', ', array_filter([$e['venue'] ?? '', $e['city'] ?? ''])), ', '), 'phone' => $b['client']['phone'] ?? '', 'status' => DJP_Bookings::status_label($b['status'])];
+		$rows = $row('New booking — accepted as a double booking', $new);
+		foreach ($conflicts as $x) $rows .= $row('Overlaps with', $x);
+		$link = class_exists('DJP_FrontAdmin') ? DJP_FrontAdmin::url() . '#bookings' : admin_url();
+		$date = !empty($e['date']) ? date_i18n('D, M j, Y', strtotime($e['date'] . ' 12:00')) : '';
+		$html = '<div style="background:#0d0d0f;padding:28px 12px;font-family:Helvetica,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden">'
+			. '<tr><td style="background:linear-gradient(135deg,#e31b23,#7a0f14);background-color:#c4161d;padding:24px 28px;color:#fff">'
+			. '<div style="font-size:12px;letter-spacing:4px;text-transform:uppercase;font-weight:700;color:#ffd700">★ VIP · Special attention required</div>'
+			. '<div style="font-size:26px;font-weight:800;margin-top:6px">⚠️ Double booking — ' . esc_html($date) . '</div>'
+			. '<div style="margin-top:6px;font-size:14px;opacity:.9">You accepted a booking whose time overlaps ' . count($conflicts) . ' other booking' . (count($conflicts) > 1 ? 's' : '') . '. Make sure you have cover — a second DJ, a host, or adjusted times.</div></td></tr>'
+			. '<tr><td style="padding:22px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;line-height:1.5;color:#222">' . $rows . '</table>'
+			. '<p style="text-align:center;margin:24px 0 6px"><a href="' . esc_url($link) . '" style="background:#e31b23;color:#fff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:700;display:inline-block">Open in DJ Admin</a></p></td></tr>'
+			. '<tr><td style="padding:14px 24px;background:#faf8f4;color:#777;font-size:12px">' . esc_html($s['business_name']) . ' · internal alert — not sent to customers</td></tr></table></div>';
+		$ok = self::mail($to, '⚠️ VIP — DOUBLE BOOKING on ' . $date . ' — special attention required (' . $b['number'] . ')', $html);
+		DJP_Bookings::log($id, $ok ? 'VIP double-booking alert emailed to ' . $to : 'VIP double-booking alert could not be emailed');
+		return $ok;
+	}
+
 	public static function notify_dj($id, $what) {
 		$b = DJP_Bookings::get($id);
 		$to = DJP_Settings::get('notify_email');
@@ -69,6 +103,7 @@ class DJP_Emails {
 		foreach ($bk['accounts'] as $a) {
 			$h .= '<div style="padding:8px 0;border-top:1px solid #eee"><b>' . esc_html($a['bank']) . '</b>' . ($a['branch'] ? ' · ' . esc_html($a['branch']) : '') . '<br>Account name: ' . esc_html($a['holder']) . '<br>Account #: <b>' . esc_html($a['number']) . '</b>' . ($a['transit'] ? ' · Branch #: ' . esc_html($a['transit']) : '') . ($a['type'] ? ' (' . esc_html($a['type']) . ')' : '') . ($a['swift'] ? '<br>SWIFT/BIC: ' . esc_html($a['swift']) : '') . '</div>';
 		}
+		if (!empty($bk['warn'])) $h .= '<div style="margin:8px 0 4px;padding:10px;border:2px solid #e31b23;border-radius:8px;color:#e31b23;font-weight:800;font-size:15px;text-align:center;letter-spacing:.03em">' . esc_html($bk['warn']) . '</div>';
 		if ($bk['note']) $h .= '<div style="padding-top:8px;border-top:1px solid #eee;color:#555">' . esc_html(str_replace('{number}', $b['number'], $bk['note'])) . '</div>';
 		return $h . '</div>';
 	}

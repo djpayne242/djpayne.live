@@ -19,7 +19,7 @@
     if (isForm) opt.body = body;
     return fetch(B.rest + path, opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) { var e = new Error((j && j.message) || ('Something went wrong (' + r.status + ')')); e.status = r.status; throw e; }
+        if (!r.ok) { var e = new Error((j && j.message) || ('Something went wrong (' + r.status + ')')); e.status = r.status; e.code = j && j.code; e.data = j && j.data; throw e; }
         return j;
       });
     });
@@ -47,7 +47,7 @@
 
   /* ---------- tabs ---------- */
   function setTab(t) {
-    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team|settings|security|seo|messages)$/ : /^(bookings|customers)$/;
+    var ok = B.owner ? /^(bookings|customers|products|categories|form|faq|team|settings|security|seo|messages|speed)$/ : /^(bookings|customers)$/;
     if (!ok.test(t)) t = 'bookings';
     if (t !== view.tab && (dirty.site || dirty.sec || dirty.seo || dirty.msg)) { if (!confirm('You have unsaved changes. Leave without saving?')) { history.replaceState(null, '', '#' + view.tab); return; } dirty.site = dirty.sec = dirty.seo = dirty.msg = false; }
     view.tab = t;
@@ -57,6 +57,7 @@
   window.addEventListener('hashchange', function () { setTab(location.hash.slice(1)); });
   app.addEventListener('click', function (e) {
     if (e.target.closest('[data-act=newinv]')) openInvoice(null);
+    if (e.target.closest('[data-act=gobank]')) { e.preventDefault(); view.openBank = true; if (view.tab === 'settings') renderSettings(); else location.hash = '#settings'; return; }
     if (e.target.closest('[data-act=seercpt]')) { view.bf = 'receipts'; if (view.tab === 'bookings') { var fv = $('#fa-view'); if (BK && fv) drawBookings(fv, BK); } else location.hash = '#bookings'; }
   });
   window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq || dirty.site || dirty.sec || dirty.seo || dirty.msg) { e.preventDefault(); e.returnValue = ''; } });
@@ -75,10 +76,11 @@
     var stats = '<div class="fa-stats"><div><small>Confirmed upcoming</small><b>' + S.stats.upcoming + '</b></div><div><small>Awaiting payment</small><b>' + S.stats.waiting + '</b></div><div><small>Outstanding</small><b>' + money(S.stats.owed) + '</b></div>' +
       (B.owner ? '<button type="button" class="fa-stat-link" data-act="newinv">+ New invoice</button>' : '') + '</div>';
     var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
+    if (B.owner && !((S.bank || {}).accounts || []).length) warn += '<div class="fa-warn fa-nobank">🏦 <b>No bank transfer details yet</b> — your invoices and PDF downloads don\'t show how to pay by bank transfer. <a href="#settings" data-act="gobank">Add your bank accounts →</a></div>';
     var rn = S.stats.receipts || 0;
     var rw = rn ? '<div class="fa-warn fa-rcpt-warn"><span>🧾 <b>' + rn + ' payment receipt' + (rn > 1 ? 's' : '') + '</b> from customers to check.</span><button type="button" class="fa-btn sm red" data-act="seercpt">Review</button></div>' : '';
     app.innerHTML = stats + warn + rw + '<div id="fa-view"></div>';
-    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings, security: renderSecurity, seo: renderSeo, messages: renderMessages })[view.tab]();
+    ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings, security: renderSecurity, seo: renderSeo, messages: renderMessages, speed: renderSpeed })[view.tab]();
   }
 
   /* =================== shared bits =================== */
@@ -157,6 +159,7 @@
           '<label class="fa-iv-f w2"><span class="fa-lbl">Notes (shown on the invoice)</span><textarea class="fa-in" name="notes" rows="2">' + esc(e.notes || '') + '</textarea></label></div></div>' +
         '<div class="fa-card"><h3>Items</h3><p class="fa-hint">Hours left on <b>Auto</b> follow the event\'s start and end time.' + (B.owner ? ' Tick an item, then type in the <b>Price</b> box to charge a different price on this invoice only — leave it blank to use your price list.' : '') + '</p>' + (groups || '<p class="fa-hint">No products yet — add some in the Products tab.</p>') +
           '<div class="fa-iv-grp"><h4>Custom lines <small>anything else — travel, extra setup…</small></h4><div class="fa-iv-cls">' + (cust.length ? cust : [{}]).map(clRow).join('') + '</div><button type="button" class="fa-btn sm ghost" data-act="addcl">+ Add a line</button></div></div>' +
+        (B.owner ? '<div class="fa-card fa-iv-bank"><h3>Bank transfer details <small class="fa-hint">on this invoice</small></h3><div class="fa-iv-bankbody"></div></div>' : '') +
       '</div>' +
       '<div class="fa-iv-side"><div class="fa-card fa-iv-sum"><h3>Total</h3><div class="fa-iv-live"><p class="fa-hint">Pick a package, service or add-on — the total updates as you go.</p></div>' +
         '<div class="fa-iv-opts">' +
@@ -171,7 +174,31 @@
         '<button type="button" class="fa-btn' + (S.payReady ? ' ghost' : ' red') + '" data-save="email">Create &amp; email to client</button><button type="button" class="fa-btn ghost" data-save="view">Create only</button>';
     var m = sheet(b ? 'Edit invoice ' + esc(b.number) : 'New invoice', body, foot);
     m.querySelector('.fa-sheet').classList.add('fa-wide');
+    /* ---- banks on this invoice ---- */
+    var bov = b && b.bank ? b.bank : { hide: [], extra: [] };
+    function bankBase() { var sel = m.querySelector('[name=issuer]'), id = sel ? sel.value : (curIss ? curIss.id : ''); if (id) { var p = ISS.filter(function (x) { return x.id === id; })[0]; return { list: (p && p.accounts) || [], warn: p ? p.warn || '' : '', who: p ? p.name : '' }; } return { list: (S.bank || {}).accounts || [], warn: (S.bank || {}).warn == null ? 'ABSOLUTELY NO CHEQUES' : S.bank.warn, who: '' }; }
+    var BF = S.bankFields || {};
+    function xRow(a) { a = a || {}; return '<div class="fa-iv-xb" data-xb><div class="fa-iv-xb-hd"><b>Other bank</b><button type="button" class="fa-btn sm danger" data-act="rmxb">Remove</button></div><div class="fa-w-grid">' + Object.keys(BF).map(function (k) { return '<label class="fa-w-f"><span class="fa-lbl">' + esc(BF[k]) + (k === 'bank' || k === 'number' ? ' *' : '') + '</span><input class="fa-in" data-xk="' + k + '" value="' + esc(a[k] || '') + '"></label>'; }).join('') + '</div></div>'; }
+    function drawBank() {
+      var box = m.querySelector('.fa-iv-bankbody'); if (!box) return; box.dataset.drawn = 1;
+      var bb = bankBase(), hide = (bov.hide || []).map(String);
+      box.innerHTML = (bb.list.length ? '<p class="fa-hint">Tick the banks to show on this invoice' + (bb.who ? ' (from ' + esc(bb.who) + '\'s profile)' : '') + '.</p><div class="fa-iv-banks">' + bb.list.map(function (a) { return '<label class="fa-iv-bk"><input type="checkbox" data-bkn="' + esc(a.number) + '"' + (hide.indexOf(String(a.number)) > -1 ? '' : ' checked') + '><i></i><span><b>' + esc(a.bank) + (a.branch ? ' · ' + esc(a.branch) : '') + '</b><small>' + esc(a.holder) + ' · #' + esc(a.number) + (a.type ? ' (' + esc(a.type) + ')' : '') + '</small></span></label>'; }).join('') + '</div>'
+          : '<p class="fa-warn" style="margin:0 0 10px">' + (bb.who ? esc(bb.who) + ' has no bank accounts saved.' : 'You have no bank accounts saved yet.') + ' Add one below for this invoice, or save yours in Settings.</p>') +
+        '<div class="fa-iv-xbs">' + (bov.extra || []).map(xRow).join('') + '</div>' +
+        '<button type="button" class="fa-btn sm" data-act="addxb">+ Add another bank</button>' +
+        '<label class="fa-sw fa-iv-xsave"' + ((bov.extra || []).length ? '' : ' hidden') + '><input type="checkbox" data-xsave><i></i><span><b>Save the new bank' + ((bov.extra || []).length > 1 ? 's' : '') + ' for future invoices</b><small>' + (bb.who ? 'Adds it to ' + esc(bb.who) + '\'s profile.' : 'Adds it to Settings → Bank transfer details.') + '</small></span></label>' +
+        (bb.warn ? '<p class="fa-iv-redwarn">' + esc(bb.warn) + '</p><p class="fa-hint" style="margin:4px 0 0">Shown in bold red under the bank details. Change it in Settings.</p>' : '');
+    }
+    function bankData() {
+      var box = m.querySelector('.fa-iv-bankbody'); if (!box) return null;
+      var hide = $$('[data-bkn]', box).filter(function (x) { return !x.checked; }).map(function (x) { return x.dataset.bkn; });
+      var extra = $$('[data-xb]', box).map(function (r) { var o = {}; $$('[data-xk]', r).forEach(function (i) { o[i.dataset.xk] = i.value.trim(); }); return o; }).filter(function (o) { return o.bank || o.number; });
+      var sv = box.querySelector('[data-xsave]');
+      return { hide: hide, extra: extra, save: sv && sv.checked ? 1 : 0 };
+    }
+    function snapBank() { var bx = m.querySelector('.fa-iv-bankbody'); if (!bx || !bx.dataset.drawn) return; var d = bankData(); if (d) bov = { hide: d.hide, extra: d.extra }; }
     function issMode() {
+      snapBank(); setTimeout(drawBank, 0);
       var sel = m.querySelector('[name=issuer]'), id = sel ? sel.value : (curIss ? curIss.id : ''), p = ISS.filter(function (x) { return x.id === id; })[0];
       var other = !!id;
       m.classList.toggle('fa-iv-other', other);
@@ -209,7 +236,7 @@
       return {
         client: { first: q('first'), last: q('last'), email: q('email'), phone: q('phone') },
         event: { name: q('name'), type: q('type'), date: q('date'), start: q('start'), end: q('end'), end_date: q('end_date'), guests: q('guests'), venue: q('venue'), address: q('address'), city: q('city'), notes: q('notes') },
-        issuer: isel ? isel.value : '',
+        issuer: isel ? isel.value : '', bank: bankData(),
         items: its, opts: { newclient: q('newclient'), tax: q('tax'), discount_amount: q('discount_amount'), discount_label: q('discount_label'), deposit_pct: q('deposit_pct') || 100, custom: cl }
       };
     }
@@ -261,6 +288,8 @@
     m.addEventListener('click', function (ev) {
       if (ev.target.closest('[data-act=manageiss]')) { m.close(); if (!document.querySelector('.fa-iv')) { view.openIss = true; if (view.tab === 'settings') renderSettings(); else location.hash = '#settings'; } return; }
       var rs = ev.target.closest('[data-preset]'); if (rs) { var rw = rs.closest('.fa-iv-it'); $$('[data-p],[data-x]', rw).forEach(function (x) { x.value = ''; }); rw.classList.remove('priced'); rs.hidden = true; changed = true; preview(); return; }
+      if (ev.target.closest('[data-act=addxb]')) { snapBank(); bov.extra = (bov.extra || []).concat([{}]); drawBank(); var xs = m.querySelectorAll('[data-xb]'); var lastX = xs[xs.length - 1]; lastX.scrollIntoView({ block: 'center', behavior: 'smooth' }); lastX.querySelector('[data-xk=bank]').focus(); changed = true; return; }
+      if (ev.target.closest('[data-act=rmxb]')) { ev.target.closest('[data-xb]').remove(); snapBank(); drawBank(); changed = true; return; }
       if (ev.target.closest('[data-act=addcl]')) { var w = document.createElement('div'); w.innerHTML = clRow(); var row = w.firstChild; m.querySelector('.fa-iv-cls').appendChild(row); row.querySelector('input').focus(); return; }
       var rm = ev.target.closest('[data-act=rmcl]'); if (rm) { var rows = $$('.fa-iv-cl', m); if (rows.length > 1) rm.closest('.fa-iv-cl').remove(); else $$('input', rm.closest('.fa-iv-cl')).forEach(function (i) { i.value = i.dataset.cl === 'qty' ? 1 : ''; }); changed = true; preview(); return; }
       var sv = ev.target.closest('[data-save]'); if (sv) save(sv.dataset.save);
@@ -280,11 +309,13 @@
     function bad(n, msg) { var el = m.querySelector('[name="' + n + '"]'); toast(msg, true); if (el) { el.focus(); el.classList.add('err'); setTimeout(function () { el.classList.remove('err'); }, 2500); } }
     function save(next) {
       var d = collect(); d.next = next;
+      if (d.bank && d.bank.extra.some(function (x) { return !x.bank || !x.number; })) { toast('Each extra bank needs the bank name and account number', true); var bx = m.querySelector('.fa-iv-bank'); if (bx) bx.scrollIntoView({ block: 'center' }); return; }
       if (!d.client.first) return bad('first', 'Please enter the client\'s first name');
       if (!/^\S+@\S+\.\S+$/.test(d.client.email)) return bad('email', 'Please enter the client\'s email address');
       if (!d.items.length && !d.opts.custom.length) return toast('Add at least one package, service, add-on or custom line', true);
       var btns = $$('[data-save]', m); btns.forEach(function (x) { x.disabled = true; });
       var sb = m.querySelector('[data-save="' + next + '"]'), lbl = sb.innerHTML; sb.textContent = 'Saving…';
+      if (m._allowDouble) d.allow_double = 1;
       api(b ? 'invoice/' + b.id : 'invoice', 'POST', d).then(function (r) {
         toast(r.message);
         if (r.pay) { changed = false; location.href = r.pay; return; }
@@ -295,7 +326,19 @@
           if (view.tab === 'bookings') drawBookings($('#fa-view'), R);
           openBooking(nb); refreshStats();
         }).catch(function () { openBooking(r.booking); });
-      }).catch(function (er) { btns.forEach(function (x) { x.disabled = false; }); sb.innerHTML = lbl; fail(er); });
+      }).catch(function (er) {
+        btns.forEach(function (x) { x.disabled = false; }); sb.innerHTML = lbl;
+        if (er.code === 'djp_conflict' && er.data && er.data.conflicts) return askDouble(er.data.conflicts, function () { m._allowDouble = true; save(next); });
+        fail(er);
+      });
+    }
+    function askDouble(list, yes) {
+      var q = sheet('⚠️ Time conflict', '<div class="fa-dbl"><p class="fa-dbl-lead">This time <b>overlaps</b> ' + (list.length > 1 ? list.length + ' other bookings' : 'another booking') + ':</p>' +
+        list.map(function (x) { return '<div class="fa-dbl-it"><b>' + esc(x.name) + '</b> · ' + esc(x.number) + (x.event_name ? '<br>' + esc(x.event_name) : '') + '<br><span>' + esc(x.when) + '</span>' + (x.venue ? '<br><small>' + esc(x.venue) + '</small>' : '') + '<em>' + esc(x.status) + '</em></div>'; }).join('') +
+        '<p class="fa-hint">Customers can\'t book overlapping times online. You can still accept this one as a <b>double booking</b> — it\'s saved, shows on your calendar, gets a ⚠ Double booking tag, and you get a <b>VIP special-attention email</b>.</p></div>',
+        '<button type="button" class="fa-btn ghost" data-act="close">Change the time</button><span style="flex:1"></span><button type="button" class="fa-btn red" data-act="dblyes">Accept double booking</button>');
+      q.classList.add('fa-dblmodal');
+      q.querySelector('[data-act=dblyes]').addEventListener('click', function () { q.close(); yes(); });
     }
     if (b) preview(); else m.querySelector('[data-f=find]').focus();
   }
@@ -313,6 +356,7 @@
     if (f === 'requests') return b.reqOpen;
     if (f === 'receipts') return b.rcptNew > 0;
     if (f === 'others') return !!b.issuer;
+    if (f === 'double') return !!(b.double && b.double.length);
     return true;
   }
   function renderBookings() {
@@ -322,8 +366,9 @@
   }
   function drawBookings(v, R) {
     var today = R.today, all = R.bookings;
-    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['receipts', '🧾 Receipts'], ['others', '📄 For others'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['receipts', '🧾 Receipts'], ['others', '📄 For others'], ['double', '⚠ Double'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
     if (!all.some(function (b) { return b.issuer; })) F = F.filter(function (x) { return x[0] !== 'others'; });
+    if (!all.some(function (b) { return b.double && b.double.length; })) F = F.filter(function (x) { return x[0] !== 'double'; });
     var chips = F.map(function (x) { return '<button type="button" class="fa-chip' + (view.bf === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + ' <em>' + all.filter(function (b) { return bookingFilter(b, x[0], today); }).length + '</em></button>'; }).join('');
     var q = view.bq.toLowerCase();
     var list = all.filter(function (b) {
@@ -335,7 +380,7 @@
     var rows = list.map(function (b) {
       var e = b.event;
       return '<div class="fa-row fa-bk" data-id="' + b.id + '"><div class="fa-cal">' + (e.date ? '<b>' + new Date(e.date + 'T12:00:00').getDate() + '</b><span>' + new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' }) + '</span>' : '<b>—</b>') + '</div>' +
-        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.rcptNew ? ' <span class="fa-tag rc">🧾 Receipt to check</span>' : '') + (b.issuer ? ' <span class="fa-tag oth" title="Invoice sent from ' + esc(b.issuer.name) + '">From ' + esc(b.issuer.name) + '</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.rcptNew ? ' <span class="fa-tag rc">🧾 Receipt to check</span>' : '') + (b.double && b.double.length ? ' <span class="fa-tag dbl" title="Time overlaps ' + esc(b.double.map(function (x) { return x.number; }).join(', ')) + '">⚠ Double booking</span>' : '') + (b.issuer ? ' <span class="fa-tag oth" title="Invoice sent from ' + esc(b.issuer.name) + '">From ' + esc(b.issuer.name) + '</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
         '<span class="fa-meta">' + (e.name ? '<span class="fa-evname">' + esc(e.name) + '</span>' : '') + '<span>' + esc(e.type || 'Event') + '</span><span>' + esc(fdate(e.date)) + (e.start ? ' · ' + esc(ftime(e.start)) : '') + '</span>' + (e.venue ? '<span>' + esc(e.venue) + '</span>' : '') + '<span>' + esc(b.number) + '</span></span></button>' +
         '<div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status === 'cancelled' ? '' : (b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '<small class="ok">Paid</small>')) + '</div>' +
         (b.status !== 'cancelled' && b.balance > 0 ? '<button type="button" class="fa-btn sm red fa-paysm" data-act="pay">Pay</button>' : '') +
@@ -452,7 +497,7 @@
       (b.balance > 0 && b.paid > 0 ? '<p class="fa-hint" style="margin:10px 0 0">Balance reminder: <a data-via="remind_sms" href="sms:' + esc(sh.tel || '') + '?&body=' + enc(sh.remind || '') + '">by text</a> · <a data-via="remind_wa" href="https://wa.me/' + esc(sh.wa || '') + '?text=' + enc(sh.remind || '') + '" target="_blank" rel="noopener">by WhatsApp</a></p>' : '') +
       (!sh.wa ? '<p class="fa-hint" style="margin:8px 0 0">No phone number on this booking — Text and WhatsApp will ask who to send to.</p>' : '') + '</div>';
     var delNote = b.edit && !b.canDelete ? '<p class="fa-hint fa-delnote">🔒 This invoice has a payment (' + money(b.paid) + ') — it can be deleted once it\'s paid in full.</p>' : '';
-    var body = sendRow + (b.hiddenByCustomer ? '<div class="fa-warn" style="margin:0 0 12px">The customer deleted this invoice from their account.</div>' : '') + delNote + (b.issuer ? '<div class="fa-warn fa-oth-note">📄 Sent <b>from ' + esc(b.issuer.name) + '</b> — only their details are on this invoice. Hidden from your DJs, your calendar and customer accounts.</div>' : '') + '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
+    var body = sendRow + (b.hiddenByCustomer ? '<div class="fa-warn" style="margin:0 0 12px">The customer deleted this invoice from their account.</div>' : '') + delNote + (b.double && b.double.length ? '<div class="fa-warn fa-dbl-note">⚠ <b>Double booking — special attention required.</b> The time overlaps ' + b.double.map(function (x) { return '<b>' + esc(x.name) + '</b> (' + esc(x.number) + ', ' + esc(x.when) + ')'; }).join(' and ') + '.</div>' : '') + (b.issuer ? '<div class="fa-warn fa-oth-note">📄 Sent <b>from ' + esc(b.issuer.name) + '</b> — only their details are on this invoice. Hidden from your DJs, your calendar and customer accounts.</div>' : '') + '<div class="fa-bk-top">' + pill(b.status, b.status_label) + ' <span class="fa-hint">' + esc(b.number) + ' · created ' + esc(fts(b.created)) + (b.user ? ' · has an account' : ' · guest booking') + '</span></div>' +
       '<div class="fa-cols"><div class="fa-card"><h3>Client</h3><p><b>' + esc(c.first + ' ' + c.last) + '</b><br><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><br><a href="tel:' + esc(c.phone) + '">' + esc(c.phone) + '</a></p></div>' +
       '<div class="fa-card"><h3>Event</h3><p>' + (e.name ? '<b class="fa-evname">' + esc(e.name) + '</b><br>' : '') + '<b>' + esc(e.type || 'Event') + '</b><br>' + esc(fdate(e.date)) + (e.start ? '<br>' + esc(ftime(e.start)) + ' – ' + esc(ftime(e.end)) + (endDateOf(e) && endDateOf(e) !== e.date ? ' <span class="fa-tag">ends ' + esc(new Date(endDateOf(e) + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })) + '</span>' : '') + (e.hours ? ' (' + num(e.hours) + ' hrs)' : '') : '') + (e.guests ? '<br>' + esc(e.guests) + ' guests' : '') + (e.venue || e.address ? '<br>' + esc([e.venue, e.address, e.city].filter(Boolean).join(', ')) : '') + '</p></div></div>' +
       (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
@@ -855,8 +900,73 @@
   }
 
   /* =================== SETTINGS: shared bits =================== */
+  /* =================== ⚡ SPEED =================== */
+  var SP = null;
+  function renderSpeed() {
+    var v = freshView();
+    v.innerHTML = '<div class="fa-head"><div><h1>⚡ Speed</h1><p>Make the website load fast for your visitors. The recommended settings are already on — test your speed, clear the cache after big changes, and tidy the database now and then.</p></div></div>' + setNav('speed') + '<div class="fa-loading">Loading…</div>';
+    api('speed').then(function (r) { SP = r; drawSpeed(v); }).catch(function (e) { v.querySelector('.fa-loading').textContent = 'Could not load: ' + e.message; });
+  }
+  var SPOPT = [
+    ['woo', 'Load shop files only on shop pages', 'WooCommerce\'s styles and scripts load only on checkout, cart and account pages instead of every page (saves ~150 KB).'],
+    ['blocks', 'Skip unused WordPress block styles', 'Pages built with the theme or Elementor don\'t need the block-editor stylesheet (saves ~140 KB).'],
+    ['webp', 'Serve WebP photos', 'Your site photos in the modern WebP format — the same look, about 40% smaller.'],
+    ['lazy', 'Lazy-load images', 'Photos further down the page load as visitors scroll, so the top shows up sooner.'],
+    ['migrate', 'Remove jQuery Migrate', 'An old compatibility script that modern themes and Elementor don\'t need.'],
+    ['emoji', 'Remove emoji & embed scripts', 'WordPress adds these to every page; your site doesn\'t use them.'],
+    ['attribution', 'Turn off WooCommerce order tracking script', 'Stops the "order attribution" tracker loading on every page.'],
+    ['heartbeat', 'Quieter background checks', 'Stops WordPress\'s "heartbeat" pinging the server from visitors\' browsers.'],
+    ['revisions', 'Keep 8 revisions per page', 'Stops the database growing with hundreds of old page versions.']
+  ];
+  function drawSpeed(v) {
+    var st = SP.settings, lsc = SP.lsc, ca = SP.cache, db = SP.db, dbn = db.revisions + db.autodrafts + db.spam + db.transients + db.trash;
+    var cacheLine = lsc.active ? '<span class="fa-pill p-paid">LiteSpeed Cache is on</span> <span class="fa-hint">Your pages are cached by LiteSpeed Cache. <a href="' + esc(lsc.settings) + '">Its settings ↗</a></span>'
+      : (+st.cache ? '<span class="fa-pill p-paid">Built-in cache is on</span> <span class="fa-hint">' + ca.pages + ' page' + (ca.pages === 1 ? '' : 's') + ' saved (' + ca.kb + ' KB) · refreshed every ' + st.ttl + ' hr' + (st.ttl > 1 ? 's' : '') + ' and whenever you change something.</span>' : '<span class="fa-pill p-cancelled">Page cache is off</span> <span class="fa-hint">Every visit rebuilds the page — turn the cache on.</span>');
+    v.innerHTML = v.querySelector('.fa-head').outerHTML + setNav('speed') +
+      '<section class="fa-card fa-sp-test"><div class="fa-sp-hd"><div><h2>Speed test</h2><p class="fa-hint">Loads your main pages like a visitor would — the first visit, then the fast cached visit.</p></div><div class="fa-set-btns"><button type="button" class="fa-btn red" data-act="sptest">▶ Test my site speed</button><a class="fa-btn ghost" href="' + esc(SP.pagespeed) + '" target="_blank" rel="noopener">Google PageSpeed ↗</a></div></div><div class="fa-sp-res"></div></section>' +
+      '<section class="fa-card"><h2>Page cache</h2><p>' + cacheLine + '</p>' +
+        (!lsc.active ? '<label class="fa-sw"><input type="checkbox" data-sp="cache"' + (+st.cache ? ' checked' : '') + '><i></i><span><b>Built-in page cache</b><small>Saves a ready-made copy of each page for visitors, so it loads instantly. Logged-in customers, your account pages, checkout, invoices and DJ Admin are never cached.</small></span></label>' +
+          '<label class="fa-w-f" style="max-width:260px;margin-top:10px"><span class="fa-lbl">Refresh saved pages every</span><select class="fa-in" data-sp="ttl">' + [1, 3, 6, 12].map(function (h) { return '<option value="' + h + '"' + (+st.ttl === h ? ' selected' : '') + '>' + h + ' hour' + (h > 1 ? 's' : '') + '</option>'; }).join('') + '</select></label>' : '') +
+        '<div class="fa-set-btns" style="margin-top:14px"><button type="button" class="fa-btn" data-act="sppurge">🧹 Clear cache now</button>' +
+        (!lsc.active && lsc.canInstall ? '<button type="button" class="fa-btn ghost" data-act="splsc">' + (lsc.installed ? 'Switch on LiteSpeed Cache' : 'Install LiteSpeed Cache (free)') + '</button>' : '') + '</div>' +
+        (!lsc.active && ca.server === 'LiteSpeed' ? '<p class="fa-hint" style="margin:10px 0 0">💡 Your host runs a LiteSpeed server, so the free <b>LiteSpeed Cache</b> plugin is the fastest option of all. One click installs it; the built-in cache then steps aside.</p>' : '') + '</section>' +
+      '<section class="fa-card"><h2>Optimizations <small class="fa-hint">recommended — all on</small></h2><div class="fa-sp-opts">' +
+        SPOPT.map(function (o) { return '<label class="fa-sw"><input type="checkbox" data-sp="' + o[0] + '"' + (+st[o[0]] ? ' checked' : '') + '><i></i><span><b>' + esc(o[1]) + '</b><small>' + esc(o[2]) + (o[0] === 'webp' ? ' (' + SP.webp.done + ' of ' + SP.webp.of + ' theme photos ready)' : '') + '</small></span></label>'; }).join('') +
+        '</div><div class="fa-w-actions"><button type="button" class="fa-btn red" data-act="spsave">Save speed settings</button><span class="fa-dirty" hidden>Unsaved changes</span></div></section>' +
+      '<section class="fa-card"><h2>Database clean-up</h2><p class="fa-hint">' + (dbn ? 'Found <b>' + db.revisions + '</b> page revisions, <b>' + db.autodrafts + '</b> auto-drafts, <b>' + db.trash + '</b> items in the trash, <b>' + db.spam + '</b> spam comments and <b>' + db.transients + '</b> expired temporary records.' : 'Your database is tidy.') + ' Bookings, invoices and customers are never touched; the latest 5 versions of each page are kept.</p>' +
+        '<button type="button" class="fa-btn" data-act="spclean"' + (dbn ? '' : ' disabled') + '>Clean up database</button></section>' +
+      '<p class="fa-hint">Server: ' + esc(ca.server || '—') + ' · PHP ' + esc(SP.php) + ' · WordPress ' + esc(SP.wp) + '</p>';
+    var dirty = v.querySelector('.fa-dirty');
+    v.onchange = function (e) { if (e.target.dataset.sp) { dirty.hidden = false; if (e.target.dataset.sp === 'cache' || e.target.dataset.sp === 'ttl') saveSp(); } };
+    function vals() { var o = {}; $$('[data-sp]', v).forEach(function (el) { o[el.dataset.sp] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value; }); Object.keys(st).forEach(function (k) { if (!(k in o)) o[k] = st[k]; }); return o; }
+    function saveSp() { var b = v.querySelector('[data-act=spsave]'); b.disabled = true; api('speed', 'POST', vals()).then(function (r) { SP = r; toast('Speed settings saved — cache cleared'); drawSpeed(v); }).catch(function (er) { b.disabled = false; fail(er); }); }
+    v.onclick = function (e) {
+      var a = e.target.closest('[data-act]'); if (!a) return;
+      var act = a.dataset.act;
+      if (act === 'spsave') return saveSp();
+      if (act === 'sppurge' || act === 'spclean' || act === 'splsc') {
+        if (act === 'splsc' && !confirm('Install and switch on the free LiteSpeed Cache plugin from WordPress.org?')) return;
+        a.disabled = true; var l = a.textContent; a.textContent = act === 'splsc' ? 'Installing…' : 'Working…';
+        api({ sppurge: 'speed/purge', spclean: 'speed/clean', splsc: 'speed/lscache' }[act], 'POST', {}).then(function (r) { SP = r; toast(r.message); drawSpeed(v); }).catch(function (er) { a.disabled = false; a.textContent = l; fail(er); });
+        return;
+      }
+      if (act === 'sptest') {
+        a.disabled = true; a.textContent = 'Testing… (about 20 seconds)';
+        var box = v.querySelector('.fa-sp-res'); box.innerHTML = '<div class="fa-loading">Loading your pages…</div>';
+        api('speed/test', 'POST', {}).then(function (r) {
+          a.disabled = false; a.textContent = '▶ Test again';
+          var grade = function (ms) { return ms < 600 ? 'g' : (ms < 1500 ? 'y' : 'r'); };
+          box.innerHTML = '<div class="fa-sp-rows"><div class="fa-sp-row th"><span>Page</span><span>First visit</span><span>Cached visit</span><span>Size</span><span>Files</span></div>' + r.rows.map(function (x) {
+            var a1 = x.runs[0] || {}, a2 = x.runs[1] || a1;
+            if (a1.err) return '<div class="fa-sp-row"><span><b>' + esc(x.page) + '</b></span><span class="r" style="grid-column:span 4">Couldn\'t load: ' + esc(a1.err) + '</span></div>';
+            return '<div class="fa-sp-row"><span><b>' + esc(x.page) + '</b></span><span class="' + grade(a1.ms) + '">' + (a1.ms / 1000).toFixed(2) + ' s</span><span class="' + grade(a2.ms) + '">' + (a2.ms / 1000).toFixed(2) + ' s <small>' + esc(a2.cache) + '</small></span><span>' + a2.kb + ' KB</span><span><small>' + a2.css + ' css · ' + a2.js + ' js · ' + a2.img + ' img</small></span></div>';
+          }).join('') + '</div><p class="fa-hint" style="margin:8px 0 0">Measured from your server. <span class="g">Green</span> under 0.6 s · <span class="y">yellow</span> under 1.5 s · <span class="r">red</span> slower. For the full picture on phones, use Google PageSpeed.</p>';
+        }).catch(function (er) { a.disabled = false; a.textContent = '▶ Test my site speed'; box.innerHTML = ''; fail(er); });
+      }
+    };
+  }
   function setNav(on) {
-    return '<nav class="fa-seg fa-setnav" aria-label="Settings sections">' + [['settings', 'General & widgets'], ['security', 'SSL & security'], ['messages', 'Emails & texts'], ['seo', 'SEO']].map(function (x) { return '<a href="#' + x[0] + '" class="' + (x[0] === on ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</nav>';
+    return '<nav class="fa-seg fa-setnav" aria-label="Settings sections">' + [['settings', 'General & widgets'], ['security', 'SSL & security'], ['messages', 'Emails & texts'], ['seo', 'SEO'], ['speed', '⚡ Speed']].map(function (x) { return '<a href="#' + x[0] + '" class="' + (x[0] === on ? 'on' : '') + '">' + x[1] + '</a>'; }).join('') + '</nav>';
   }
   function ckList(ck) {
     var col = ck.score >= 85 ? 'ok' : ck.score >= 60 ? 'mid' : 'bad';
@@ -1128,10 +1238,12 @@
       '<form novalidate><div class="fa-bank-list">' + (bk.accounts.length ? bk.accounts : [{}]).map(bankRow).join('') + '</div>' + (bk.accounts.length ? '' : '<p class="fa-warn" style="margin:10px 0 0">No bank accounts yet — add yours and save, and they\'ll appear on every invoice with a balance due.</p>') +
       '<button type="button" class="fa-btn sm" data-act="addacct">+ Add a bank account</button>' +
       '<label class="fa-w-f w2" style="margin-top:14px"><span class="fa-lbl">Instructions under the accounts ({number} = invoice number)</span><textarea class="fa-in" rows="2" data-bnote>' + esc(bk.note || '') + '</textarea></label>' +
+      '<label class="fa-w-f w2" style="margin-top:10px"><span class="fa-lbl">Warning in <b style="color:#ff5a5f">bold red</b> on every invoice (leave empty for none)</span><input class="fa-in fa-redwarn" data-bwarn value="' + esc(bk.warn == null ? 'ABSOLUTELY NO CHEQUES' : bk.warn) + '"></label>' +
       '<div class="fa-w-actions"><button class="fa-btn red" type="submit">Save bank details</button></div></form></section>';
   }
   function bindBank(v) {
     var box = $('#fa-bank', v); if (!box) return;
+    if (view.openBank) { view.openBank = false; setTimeout(function () { box.scrollIntoView({ block: 'start', behavior: 'smooth' }); var i = box.querySelector('[data-bk=bank]'); if (i) i.focus(); }, 80); }
     var list = box.querySelector('.fa-bank-list'), fm = box.querySelector('form');
     function renum() { $$('[data-acct]', list).forEach(function (el, i) { el.querySelector('.fa-w-item-hd b').textContent = 'Account ' + (i + 1); }); box.querySelector('[data-act=addacct]').hidden = $$('[data-acct]', list).length >= 6; }
     box.addEventListener('click', function (e) {
@@ -1140,7 +1252,7 @@
     });
     fm.addEventListener('submit', function (e) {
       e.preventDefault();
-      var out = { note: fm.querySelector('[data-bnote]').value, accounts: $$('[data-acct]', list).map(function (el) { var o = {}; $$('[data-bk]', el).forEach(function (i) { o[i.dataset.bk] = i.value.trim(); }); return o; }) };
+      var out = { note: fm.querySelector('[data-bnote]').value, warn: fm.querySelector('[data-bwarn]').value.trim(), accounts: $$('[data-acct]', list).map(function (el) { var o = {}; $$('[data-bk]', el).forEach(function (i) { o[i.dataset.bk] = i.value.trim(); }); return o; }) };
       var bt = fm.querySelector('[type=submit]'); bt.disabled = true; bt.textContent = 'Saving…';
       api('bank', 'POST', out).then(function (r) { S.bank = r.bank; list.innerHTML = r.bank.accounts.map(bankRow).join(''); renum(); toast('Bank details saved — shown on your invoices'); }).catch(fail).then(function () { bt.disabled = false; bt.textContent = 'Save bank details'; });
     });
@@ -1153,7 +1265,7 @@
       '<div class="fa-w-f w2 fa-w-img"><span class="fa-lbl">Logo</span><div class="fa-w-imgrow"><span class="fa-w-thumb"' + (p.logo ? ' style="background-image:url(\'' + esc(p.logo) + '\')"' : '') + '>' + (p.logo ? '' : 'No logo') + '</span><div class="fa-w-imgctl"><input class="fa-in" data-ik="logo" placeholder="Logo link" value="' + esc(p.logo || '') + '"><label class="fa-btn sm">Upload logo<input type="file" accept="image/*" data-isslogo hidden></label></div></div></div>' +
       t('phone') + t('email') + t('website', 0, 'https://') + t('addr', 1) + '</div>' +
       '<h4 class="fa-iss-h">Their bank accounts <small class="fa-hint">shown on their invoices so customers can pay them</small></h4><div class="fa-iss-accts">' + (p.accounts || []).map(bankRow).join('') + '</div><button type="button" class="fa-btn sm" data-act="issaddacct">+ Add a bank account</button>' +
-      '<div class="fa-w-grid" style="margin-top:12px">' + t('note', 1, 'e.g. Use invoice number {number} as the reference.') + t('terms', 1) + t('thanks', 1) + '</div>' +
+      '<div class="fa-w-grid" style="margin-top:12px">' + t('note', 1, 'e.g. Use invoice number {number} as the reference.') + t('warn', 0, 'e.g. ABSOLUTELY NO CHEQUES') + t('terms', 1) + t('thanks', 1) + '</div>' +
       '<label class="fa-sw" style="margin-top:12px"><input type="checkbox" data-ik="card"' + (+p.card ? ' checked' : '') + '><i></i><span><b>Allow card payments through my checkout</b><small>Off = bank transfer only. On = card money goes to <u>your</u> WooCommerce account.</small></span></label>' +
       '<div class="fa-w-actions"><button class="fa-btn red" type="submit">' + (p.id ? 'Save profile' : 'Add profile') + '</button>' + (p.id ? '<button type="button" class="fa-btn danger" data-act="issdel">Delete profile</button>' : '<button type="button" class="fa-btn ghost" data-act="isscancel">Cancel</button>') + '</div></form>';
   }

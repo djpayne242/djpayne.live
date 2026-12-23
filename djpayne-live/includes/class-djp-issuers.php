@@ -19,7 +19,7 @@ class DJP_Issuers {
 	}
 
 	public static function fields() {
-		return ['name' => 'Business or person name *', 'prefix' => 'Invoice number prefix', 'logo' => 'Logo', 'addr' => 'Address', 'phone' => 'Phone', 'email' => 'Email', 'website' => 'Website', 'note' => 'Bank instructions ({number} = invoice number)', 'terms' => 'Terms', 'thanks' => 'Thank-you note (shown when paid)'];
+		return ['name' => 'Business or person name *', 'prefix' => 'Invoice number prefix', 'logo' => 'Logo', 'addr' => 'Address', 'phone' => 'Phone', 'email' => 'Email', 'website' => 'Website', 'note' => 'Bank instructions ({number} = invoice number)', 'terms' => 'Terms', 'thanks' => 'Thank-you note (shown when paid)', 'warn' => 'Warning in bold red (e.g. ABSOLUTELY NO CHEQUES)'];
 	}
 
 	public static function all() { $o = get_option(self::OPT, []); return is_array($o) ? $o : []; }
@@ -50,6 +50,7 @@ class DJP_Issuers {
 			'name' => $t('name'), 'prefix' => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $t('prefix'))), 'logo' => esc_url_raw(wp_unslash((string) ($in['logo'] ?? ''))),
 			'addr' => sanitize_textarea_field(wp_unslash((string) ($in['addr'] ?? ''))), 'phone' => $t('phone'), 'email' => sanitize_email((string) ($in['email'] ?? '')), 'website' => esc_url_raw(wp_unslash((string) ($in['website'] ?? ''))),
 			'note' => sanitize_textarea_field(wp_unslash((string) ($in['note'] ?? ''))), 'terms' => sanitize_textarea_field(wp_unslash((string) ($in['terms'] ?? ''))), 'thanks' => sanitize_textarea_field(wp_unslash((string) ($in['thanks'] ?? ''))),
+			'warn' => sanitize_text_field(wp_unslash((string) ($in['warn'] ?? ''))),
 			'card' => empty($in['card']) ? 0 : 1, 'accounts' => [],
 		];
 		$p['prefix'] = substr($p['prefix'] ?: self::prefix_from($p['name']), 0, 8);
@@ -62,19 +63,30 @@ class DJP_Issuers {
 	}
 
 	/** Everything an invoice/email shows about who it's from. */
+	/** Who an invoice is from — then this invoice's own bank choices (hidden accounts / extra banks). */
 	public static function brand($b) {
+		$out = self::brand_base($b);
+		$ov = is_array($b) ? ($b['bank'] ?? null) : null;
+		if (is_array($ov)) {
+			$hide = array_map('strval', (array) ($ov['hide'] ?? []));
+			$out['accounts'] = array_values(array_filter($out['accounts'], function ($a) use ($hide) { return !in_array((string) ($a['number'] ?? ''), $hide, true); }));
+			foreach ((array) ($ov['extra'] ?? []) as $x) $out['accounts'][] = $x;
+		}
+		return $out;
+	}
+	public static function brand_base($b) {
 		$iid = is_array($b) ? ($b['issuer'] ?? '') : '';
 		if ($iid) {
 			$p = self::get($iid) ?: ($b['issuer_snap'] ?? null);
 			if (is_array($p)) {
 				return ['own' => false, 'id' => $iid, 'name' => $p['name'], 'addr' => $p['addr'] ?? '', 'phone' => $p['phone'] ?? '', 'email' => $p['email'] ?? '', 'logo' => $p['logo'] ?? '', 'website' => $p['website'] ?? '',
-					'terms' => $p['terms'] ?? '', 'thanks' => ($p['thanks'] ?? '') !== '' ? $p['thanks'] : 'Thank you — this invoice is paid in full.', 'accounts' => (array) ($p['accounts'] ?? []), 'note' => $p['note'] ?? '', 'card' => !empty($p['card'])];
+					'terms' => $p['terms'] ?? '', 'thanks' => ($p['thanks'] ?? '') !== '' ? $p['thanks'] : 'Thank you — this invoice is paid in full.', 'accounts' => (array) ($p['accounts'] ?? []), 'note' => $p['note'] ?? '', 'warn' => $p['warn'] ?? '', 'card' => !empty($p['card'])];
 			}
 		}
 		$s = DJP_Settings::all();
-		$bk = class_exists('DJP_Bank') ? DJP_Bank::get() : ['accounts' => [], 'note' => ''];
+		$bk = class_exists('DJP_Bank') ? DJP_Bank::get() : ['accounts' => [], 'note' => '', 'warn' => ''];
 		return ['own' => true, 'id' => '', 'name' => $s['business_name'], 'addr' => $s['business_addr'], 'phone' => $s['business_phone'], 'email' => $s['business_email'], 'logo' => apply_filters('djp_invoice_logo', ''), 'website' => home_url('/'),
-			'terms' => $s['terms'], 'thanks' => $s['thanks'], 'accounts' => $bk['accounts'], 'note' => $bk['note'], 'card' => true];
+			'terms' => $s['terms'], 'thanks' => $s['thanks'], 'accounts' => $bk['accounts'], 'note' => $bk['note'], 'warn' => $bk['warn'] ?? '', 'card' => true];
 	}
 	public static function is_other($b) { return is_array($b) && !empty($b['issuer']); }
 	/** DJs / hosts never see or touch invoices made for others. */

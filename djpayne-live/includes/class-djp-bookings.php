@@ -16,6 +16,46 @@ class DJP_Bookings {
 		register_post_type(self::PT, ['public' => false, 'show_ui' => false, 'label' => 'Bookings', 'supports' => ['title']]);
 	}
 
+	/** ["Y-m-d H:i", "Y-m-d H:i"] for an event (whole day when it has no times), or null without a date. */
+	public static function interval($e) {
+		$d = $e['date'] ?? '';
+		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) return null;
+		$hm = function ($t) { return preg_match('/^(\d{1,2}):(\d{2})$/', (string) $t, $m) ? sprintf('%02d:%s', $m[1], $m[2]) : ''; };
+		$st = $hm($e['start'] ?? ''); $en = $hm($e['end'] ?? '');
+		if ($st === '' || $en === '') return [$d . ' 00:00', gmdate('Y-m-d', strtotime(self::end_date($e) . ' 12:00 UTC') + DAY_IN_SECONDS) . ' 00:00'];
+		return [$d . ' ' . $st, self::end_date($e) . ' ' . $en];
+	}
+	private static $busy = null;
+	/** Your active bookings from a few days ago on (not cancelled, not invoices made for others). */
+	public static function busy($fresh = false) {
+		if (self::$busy !== null && !$fresh) return self::$busy;
+		$from = wp_date('Y-m-d', time() - 4 * DAY_IN_SECONDS);
+		$ids = get_posts(['post_type' => self::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'publish',
+			'meta_query' => [['key' => '_djp_date', 'value' => $from, 'compare' => '>='], ['key' => '_djp_status', 'value' => ['unpaid', 'deposit', 'paid'], 'compare' => 'IN'], ['key' => '_djp_issuer', 'compare' => 'NOT EXISTS']]]);
+		$out = [];
+		foreach ($ids as $id) {
+			$b = self::get($id);
+			if (!$b || $b['status'] === 'cancelled' || !empty($b['issuer'])) continue;
+			$iv = self::interval($b['event']);
+			if ($iv) $out[] = ['id' => (int) $id, 's' => $iv[0], 'e' => $iv[1]];
+		}
+		return self::$busy = $out;
+	}
+	/** Bookings whose time overlaps this event (end exactly at the next start is fine). */
+	public static function conflicts($e, $exclude = 0) {
+		$iv = self::interval($e);
+		if (!$iv) return [];
+		$out = [];
+		foreach (self::busy() as $x) {
+			if ($x['id'] === (int) $exclude) continue;
+			if ($iv[0] < $x['e'] && $x['s'] < $iv[1]) {
+				$b = self::get($x['id']);
+				$out[] = ['id' => $x['id'], 'number' => $b['number'], 'name' => trim(($b['client']['first'] ?? '') . ' ' . ($b['client']['last'] ?? '')), 'phone' => $b['client']['phone'] ?? '', 'when' => self::when($b['event']), 'type' => $b['event']['type'] ?? '', 'event_name' => $b['event']['name'] ?? '', 'venue' => trim(implode(', ', array_filter([$b['event']['venue'] ?? '', $b['event']['city'] ?? ''])), ', '), 'status' => self::status_label($b['status'])];
+			}
+		}
+		return $out;
+	}
+
 	/** End date of an event: saved one, else the start date (or the next day when the end time is earlier than the start). */
 	public static function end_date($e) {
 		$d = $e['date'] ?? '';
@@ -74,6 +114,7 @@ class DJP_Bookings {
 			'log' => [['t' => time(), 'm' => ($d['source'] ?? 'online') === 'admin' ? ($iss ? 'Invoice created by staff for ' . $iss['name'] : 'Invoice created by staff') : 'Booked online']],
 		];
 		if ($iss) { $data['issuer'] = $d['issuer']; $data['issuer_snap'] = $iss; }
+		if (!empty($d['bank']) && is_array($d['bank'])) $data['bank'] = $d['bank'];
 		$id = wp_insert_post([
 			'post_type' => self::PT, 'post_status' => 'publish',
 			'post_title' => $number . ' — ' . trim(($d['client']['first'] ?? '') . ' ' . ($d['client']['last'] ?? '')),
