@@ -9,6 +9,10 @@ $canPay = $status !== 'cancelled' && $b['balance'] > 0;
 $depositAvail = $canPay && $b['paid'] <= 0 && $q['deposit'] < $q['total'];
 $fmtTime = function ($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; };
 $justPaid = !empty($_GET['paid']);
+$bank = class_exists('DJP_Bank') ? DJP_Bank::get() : ['accounts' => [], 'note' => ''];
+$rcpts = class_exists('DJP_Bank') ? DJP_Bank::receipts($b) : [];
+$cardOn = class_exists('DJP_Woo') && DJP_Woo::has_gateway();
+$rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], 'rejected' => ['Not accepted', 'r-bad']];
 ?><!doctype html>
 <html <?php language_attributes(); ?>>
 <head>
@@ -44,6 +48,9 @@ $justPaid = !empty($_GET['paid']);
 	<div class="inv-banner ok no-print"><strong>Payment received — thank you!</strong> A receipt has been emailed to <?php echo esc_html($c['email']); ?>. <?php echo $status === 'paid' ? 'Your invoice is paid in full.' : 'Your date is secured.'; ?></div>
 <?php elseif ($justPaid) : ?>
 	<div class="inv-banner wait no-print"><strong>We're confirming your payment.</strong> This page will update once the card processor confirms it — refresh in a minute.</div>
+<?php endif; ?>
+<?php if (!empty($_GET['receipt']) && !$error) : ?>
+	<div class="inv-banner ok no-print"><strong>Receipt received — thank you!</strong> We'll check it against our account and confirm by email, usually within one business day.</div>
 <?php endif; ?>
 <?php if ($error) : ?><div class="inv-banner err no-print"><?php echo esc_html($error); ?></div><?php endif; ?>
 
@@ -107,7 +114,50 @@ $justPaid = !empty($_GET['paid']);
 		</table>
 	</div>
 
-	<?php if ($canPay) : ?>
+	<?php if ($canPay && $bank['accounts']) : ?>
+	<section class="inv-bank" id="bank">
+		<div class="inv-bank-head"><h2>Pay by bank transfer</h2><span class="inv-bank-due">Balance due <b><?php echo esc_html(djp_money($b['balance'])); ?></b><?php if ($depositAvail) : ?> · deposit <b><?php echo esc_html(djp_money($q['deposit'])); ?></b><?php endif; ?></span></div>
+		<div class="inv-accts">
+		<?php foreach ($bank['accounts'] as $a) : ?>
+			<div class="inv-acct">
+				<div class="inv-acct-bank"><?php echo esc_html($a['bank']); ?><?php if ($a['branch']) : ?><small><?php echo esc_html($a['branch']); ?></small><?php endif; ?></div>
+				<dl>
+					<?php foreach (['holder' => 'Account name', 'number' => 'Account #', 'transit' => 'Branch #', 'type' => 'Account type', 'swift' => 'SWIFT / BIC'] as $k => $lab) : if (($a[$k] ?? '') === '') continue; ?>
+					<dt><?php echo esc_html($lab); ?></dt><dd><span><?php echo esc_html($a[$k]); ?></span><?php if (in_array($k, ['number', 'transit', 'swift'], true)) : ?><button type="button" class="inv-copy no-print" data-copy="<?php echo esc_attr($a[$k]); ?>" aria-label="Copy <?php echo esc_attr($lab); ?>">Copy</button><?php endif; ?></dd>
+					<?php endforeach; ?>
+				</dl>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		<?php if ($bank['note']) : ?><p class="inv-bank-note"><?php echo esc_html(str_replace('{number}', $b['number'], $bank['note'])); ?></p><?php endif; ?>
+
+		<?php if ($rcpts) : ?>
+		<div class="inv-rcpts">
+			<h3>Your receipts</h3>
+			<ul><?php foreach (array_reverse($rcpts) as $rc) : $st = $rcptSt[$rc['status']] ?? $rcptSt['new']; ?>
+				<li><span class="r-file"><?php echo $rc['mime'] === 'application/pdf' ? '📄' : '🖼️'; ?> <?php echo esc_html($rc['name']); ?><small><?php echo esc_html(date_i18n('M j, Y g:i A', $rc['t'])); ?><?php if ($rc['amount'] > 0) echo ' · ' . esc_html(djp_money($rc['amount'])); ?></small><?php if ($rc['status'] === 'rejected' && !empty($rc['reason'])) : ?><small class="r-why"><?php echo esc_html($rc['reason']); ?></small><?php endif; ?></span><span class="r-st <?php echo esc_attr($st[1]); ?>"><?php echo esc_html($st[0]); ?></span></li>
+			<?php endforeach; ?></ul>
+		</div>
+		<?php endif; ?>
+
+		<form method="post" enctype="multipart/form-data" class="inv-up no-print" id="upload">
+			<h3>Already paid? Upload your receipt</h3>
+			<p class="inv-up-hint">A photo or screenshot of your transfer confirmation, or a PDF from your bank. JPG, PNG or PDF, up to <?php echo (int) DJP_Bank::MAX_MB; ?> MB.</p>
+			<?php wp_nonce_field('djp_rcpt_' . $b['key'], '_djpn'); ?>
+			<input type="hidden" name="djp_receipt" value="1">
+			<label class="inv-drop"><input type="file" name="receipt" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.pdf,.heic" required><span class="inv-drop-t"><b>📎 Choose receipt</b><small data-fname>Tap to take a photo or pick a file</small></span></label>
+			<div class="inv-up-f">
+				<label>Amount you sent<input name="amount" inputmode="decimal" value="<?php echo esc_attr(number_format($b['balance'], 2, '.', '')); ?>"></label>
+				<label>Paid into<select name="bank"><?php foreach ($bank['accounts'] as $i => $a) : ?><option value="<?php echo (int) $i; ?>"><?php echo esc_html(DJP_Bank::label($a)); ?></option><?php endforeach; ?><option value="">Not sure</option></select></label>
+				<label class="w2">Note <small>(optional — transfer reference, the name it came from…)</small><input name="note" maxlength="200"></label>
+			</div>
+			<button class="inv-up-btn" type="submit"><span class="pb-a">📤 Upload receipt</span></button>
+			<p class="inv-up-ok">We'll check it against our account and confirm by email.</p>
+		</form>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($canPay && $cardOn) : ?>
 	<section class="inv-pay no-print" id="pay">
 		<div class="inv-pay-head"><h2>Pay securely by card</h2>
 			<div class="cards" aria-label="Accepted cards"><span>VISA</span><span>Mastercard</span><span>AMEX</span><span>Discover</span></div></div>
@@ -121,11 +171,19 @@ $justPaid = !empty($_GET['paid']);
 		</form>
 		<p class="inv-secure">🔒 Payments are processed on our secure checkout. We never see or store your card number.</p>
 	</section>
-	<?php elseif ($status === 'paid') : ?>
+	<?php endif; ?>
+	<?php if ($status === 'paid') : ?>
 	<section class="inv-paid-stamp"><span>PAID</span><p><?php echo esc_html($s['thanks']); ?></p></section>
 	<?php endif; ?>
 
 	<footer class="inv-foot">Questions about this invoice? Call <?php echo esc_html($s['business_phone']); ?> or email <a href="mailto:<?php echo esc_attr($s['business_email']); ?>"><?php echo esc_html($s['business_email']); ?></a>.</footer>
 </main>
+<script>
+(function(){
+document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=b.getAttribute('data-copy');var done=function(){b.textContent='Copied';b.classList.add('ok');setTimeout(function(){b.textContent='Copy';b.classList.remove('ok');},1600);};if(navigator.clipboard)navigator.clipboard.writeText(t).then(done,function(){prompt('Copy:',t);});else prompt('Copy:',t);});});
+var f=document.querySelector('.inv-up input[type=file]');if(f)f.addEventListener('change',function(){var n=document.querySelector('[data-fname]'),x=f.files&&f.files[0];if(!x)return;if(x.size><?php echo (int) DJP_Bank::MAX_MB; ?>*1048576){alert('That file is too big — the limit is <?php echo (int) DJP_Bank::MAX_MB; ?> MB.');f.value='';return;}n.textContent=x.name+' · '+(x.size/1048576).toFixed(1)+' MB';f.closest('.inv-drop').classList.add('has');});
+var u=document.querySelector('.inv-up');if(u)u.addEventListener('submit',function(){var b=u.querySelector('.inv-up-btn');b.disabled=true;b.querySelector('.pb-a').textContent='Uploading…';});
+})();
+</script>
 </body>
 </html>

@@ -28,6 +28,15 @@ class DJP_Invoice {
 		header('X-Robots-Tag: noindex, nofollow');
 		if (class_exists('DJP_Accounts')) DJP_Accounts::claim($b);
 
+		if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['djp_receipt'])) {
+			if (!wp_verify_nonce($_POST['_djpn'] ?? '', 'djp_rcpt_' . $b['key'])) $error = 'This page was open too long — please try the upload again.';
+			else {
+				$res = DJP_Bank::upload($b, $_FILES['receipt'] ?? null, wp_unslash($_POST['amount'] ?? ''), wp_unslash($_POST['bank'] ?? ''), wp_unslash($_POST['note'] ?? ''));
+				if (is_wp_error($res)) $error = $res->get_error_message();
+				else { wp_redirect(add_query_arg('receipt', '1', DJP_Bookings::invoice_url($b)) . '#bank'); exit; }
+			}
+			$b = DJP_Bookings::get($b['id']);
+		}
 		if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['djp_pay'])) {
 			$mode = sanitize_key($_POST['djp_pay']);
 			$url = DJP_Woo::pay_url($b, $mode === 'deposit' ? 'deposit' : 'full');

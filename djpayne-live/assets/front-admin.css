@@ -501,3 +501,57 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
 .fa-team-ic{font-size:22px;line-height:1}
 .fa-av.host{background:linear-gradient(135deg,#ff5a5f,#7a0f14)}
 @media (max-width:900px){.fa-team-forms{grid-template-columns:1fr}}
+
+/* 1.11 — Pay + bank receipts */
+.fa-tag.rc{background:rgba(250,204,21,.18);color:#fde047}
+.fa-rcpt-warn{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(250,204,21,.45)!important}
+.fa-paysm{min-width:64px}
+.fa-paybar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.fa-paybig{font-size:15px;padding:12px 26px}
+.fa-rcpts .fa-rc{display:flex;gap:14px;padding:12px;border:1px solid var(--line);border-radius:14px;margin-top:10px;align-items:flex-start}
+.fa-rcpts .fa-rc.is-new{border-color:rgba(250,204,21,.55);background:rgba(250,204,21,.06)}
+.fa-rc-th{flex:none;width:96px;height:96px;border-radius:10px;overflow:hidden;background:#0b0b0d;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-direction:column;text-decoration:none}
+.fa-rc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.fa-rc-doc span{font:800 18px Manrope;color:#ff8a8d;letter-spacing:.06em}.fa-rc-doc small{color:var(--mut,#9b978f);font-size:11px}
+.fa-rc-i{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.fa-rc-i small{color:var(--mut,#9b978f);font-size:12.5px;word-break:break-word}
+.fa-rc-i small.ok{color:#9fe0bb}.fa-rc-i small.bad{color:#ff8a8d}
+.fa-rc-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fa-rc-t b{font-size:16px}
+.fa-rc-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.fa-paymodal .fa-sheet{max-width:640px}
+.fa-payx-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.fa-payx-sum>div{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.fa-payx-sum small{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut,#9b978f)}
+.fa-payx-sum b{font-size:16px;overflow-wrap:anywhere}
+.fa-payx-sum>div:first-child b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.fa-payx-sum .due{border-color:rgba(227,27,35,.5);background:rgba(227,27,35,.1)}.fa-payx-sum .due b{color:#ff8a8d}
+.fa-payx-rc{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid rgba(250,204,21,.45);background:rgba(250,204,21,.06);border-radius:14px;margin-bottom:16px}
+.fa-payx-rc .fa-rc-th{width:84px;height:84px}
+.fa-payx-rc>div{display:flex;flex-direction:column;gap:2px;min-width:0}.fa-payx-rc small{color:var(--mut,#9b978f);font-size:12.5px}
+.fa-mtd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 16px}
+.fa-mtd label{position:relative;cursor:pointer}
+.fa-mtd input{position:absolute;opacity:0;left:0;top:0;width:1px;height:1px}
+.fa-mtd span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:78px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.03);font-weight:800;font-size:13.5px;text-align:center;padding:8px;transition:.15s}
+.fa-mtd i{font-style:normal;font-size:24px;line-height:1}
+.fa-mtd label:hover span{border-color:rgba(255,255,255,.25)}
+.fa-mtd input:checked+span{border-color:var(--red);background:rgba(227,27,35,.16);box-shadow:0 0 0 1px var(--red) inset}
+.fa-mtd input:focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+.fa-payx-g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fa-payx-g label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:700;color:var(--mut,#c9c4bb);min-width:0}
+.fa-payx-g .w2{grid-column:1/-1}
+.fa-payx-g label[hidden]{display:none}
+.fa-amtrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fa-amtrow .fa-in{flex:1 1 140px;font-size:18px;font-weight:800;min-width:0}
+.fa-bankset .fa-w-item{margin-top:10px}
+@media (max-width:760px){
+ .fa-payx-sum{grid-template-columns:1fr 1fr}
+ .fa-mtd{grid-template-columns:1fr 1fr}
+ .fa-payx-g{grid-template-columns:1fr}
+ .fa-rc-th{width:72px;height:72px}
+ .fa-paybig{flex:1}
+ .fa-paymodal .fa-sheet-ft .fa-btn.ghost{flex:0 0 auto}
+}
+@media (max-width:760px){
+ .fa-bk{flex-wrap:wrap}
+ .fa-bk .fa-btn.fa-paysm{display:inline-flex;order:9;flex:1 1 100%;justify-content:center;min-height:42px;font-size:14px}
+}

@@ -280,12 +280,13 @@ class DJP_FrontAdmin {
 		$s = DJP_Settings::all();
 		$sym = function_exists('get_woocommerce_currency_symbol') ? html_entity_decode(get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8') : '$';
 		// quick numbers for the dashboard strip
-		$today = wp_date('Y-m-d'); $up = 0; $owed = 0; $waiting = 0;
+		$today = wp_date('Y-m-d'); $up = 0; $owed = 0; $waiting = 0; $rcpt = 0;
 		foreach (get_posts(['post_type' => DJP_Bookings::PT, 'numberposts' => -1, 'fields' => 'ids', 'post_status' => 'any']) as $id) {
 			$b = DJP_Bookings::get($id);
 			if (!$b || $b['status'] === 'cancelled') continue;
 			if (($b['event']['date'] ?? '') >= $today && $b['status'] !== 'unpaid') $up++;
 			if ($b['status'] === 'unpaid') $waiting++;
+			$rcpt += DJP_Bank::pending($b);
 			$owed += $b['balance'];
 		}
 		$out = [
@@ -295,7 +296,8 @@ class DJP_FrontAdmin {
 			'blocked' => array_values(array_filter(array_map('trim', explode("\n", (string) get_option('djp_blocked_dates', ''))))),
 			'faq' => DJP_FAQ::all(),
 			'currency' => $sym,
-			'stats' => ['upcoming' => $up, 'owed' => round($owed, 2), 'waiting' => $waiting],
+			'stats' => ['upcoming' => $up, 'owed' => round($owed, 2), 'waiting' => $waiting, 'receipts' => $rcpt],
+			'bank' => DJP_Bank::get(), 'bankFields' => DJP_Bank::fields(),
 			'payReady' => DJP_Woo::has_gateway(),
 			'owner' => djp_is_owner(),
 			'eventTypes' => DJP_Settings::event_types(),
@@ -305,6 +307,7 @@ class DJP_FrontAdmin {
 	}
 
 	/* ---------- bookings (admins + DJs) ---------- */
+	public static function booking_public($b) { return self::booking_out($b); }
 	private static function booking_out($b) {
 		$uid = (int) get_post_meta($b['id'], '_djp_user', true);
 		return [
@@ -316,6 +319,8 @@ class DJP_FrontAdmin {
 			'discounts' => $b['quote']['discounts'] ?? [], 'tax' => $b['quote']['tax'] ?? 0, 'tax_label' => $b['quote']['tax_label'] ?? '',
 			'total' => $b['quote']['total'], 'deposit' => $b['quote']['deposit'], 'paid' => $b['paid'], 'balance' => $b['balance'],
 			'payments' => array_values((array) $b['payments']),
+			'receipts' => array_map(function ($r) use ($b) { return ['id' => $r['id'], 'name' => $r['name'], 'mime' => $r['mime'], 'size' => (int) $r['size'], 'amount' => (float) $r['amount'], 'bank' => $r['bank'], 'note' => $r['note'], 't' => (int) $r['t'], 'status' => $r['status'], 'reason' => $r['reason'] ?? '', 'by' => $r['by'] ?? '', 'checked' => (int) ($r['checked'] ?? 0), 'url' => add_query_arg('_wpnonce', wp_create_nonce('wp_rest'), rest_url('djp/v1/admin/receipt/' . $b['id'] . '/' . $r['id']))]; }, DJP_Bank::receipts($b)),
+			'rcptNew' => DJP_Bank::pending($b),
 			'log' => array_slice(array_reverse((array) $b['log']), 0, 8),
 			'invoice' => DJP_Bookings::invoice_url($b),
 			'requests' => array_values(array_reverse((array) ($b['requests'] ?? []))),
@@ -345,11 +350,24 @@ class DJP_FrontAdmin {
 		$amount = round((float) ($p['amount'] ?? 0), 2);
 		$method = sanitize_text_field($p['method'] ?? 'Cash');
 		$note = sanitize_text_field($p['note'] ?? '');
+		$ref = sanitize_text_field($p['ref'] ?? '');
+		$acct = sanitize_text_field($p['account'] ?? '');
+		$rid = sanitize_text_field($p['receipt'] ?? '');
+		$when = sanitize_text_field($p['date'] ?? '');
 		if ($amount <= 0) return self::err('Enter the amount received.');
 		if ($amount > $b['balance'] + 0.009) return self::err('That is more than the balance due (' . djp_money($b['balance']) . ').');
+		if ($method === 'Other' && $note === '') return self::err('Say what kind of payment this was (for example "Mobile money").');
+		if ($rid && !array_filter(DJP_Bank::receipts($b), function ($r) use ($rid) { return $r['id'] === $rid; })) return self::err('That receipt was not found.');
 		$who = wp_get_current_user()->display_name;
-		DJP_Bookings::add_payment($id, $amount, $method . ($note ? ' — ' . $note : ''), 'staff-' . time() . '-' . wp_rand(100, 999));
-		DJP_Bookings::log($id, 'Payment recorded by ' . $who);
+		$label = $method . ($acct ? ' (' . $acct . ')' : '') . ($ref ? ' · ' . ($method === 'Cheque' ? 'cheque #' : 'ref ') . $ref : '') . ($note ? ' — ' . $note : '');
+		DJP_Bookings::add_payment($id, $amount, $label, 'staff-' . time() . '-' . wp_rand(100, 999));
+		if ($when && preg_match('/^\d{4}-\d{2}-\d{2}$/', $when) && $when !== wp_date('Y-m-d') && $when <= wp_date('Y-m-d')) {
+			$d = DJP_Bookings::get($id); $k = count($d['payments']) - 1;
+			$d['payments'][$k]['t'] = (new DateTimeImmutable($when . ' 12:00:00', wp_timezone()))->getTimestamp();
+			DJP_Bookings::save($id, $d);
+		}
+		if ($rid) DJP_Bank::set_status($id, $rid, 'approved', ['paid' => $amount]);
+		DJP_Bookings::log($id, 'Payment recorded by ' . $who . ($rid ? ' (from the customer\'s receipt)' : ''));
 		return ['ok' => true, 'booking' => self::booking_out(DJP_Bookings::get($id))];
 	}
 

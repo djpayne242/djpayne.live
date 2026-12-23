@@ -53,6 +53,19 @@ class DJP_Emails {
 		return wp_mail($to, $subject, $html, $headers);
 	}
 
+	/** "Pay by bank transfer" box for emails with a balance due. */
+	public static function bank_html($b) {
+		if (!class_exists('DJP_Bank') || ($b['status'] ?? '') === 'cancelled' || ($b['balance'] ?? 0) <= 0) return '';
+		$bk = DJP_Bank::get();
+		if (!$bk['accounts']) return '';
+		$h = '<div style="margin-top:22px;padding:16px 18px;border:1px solid #eee;border-radius:10px;background:#faf8f4;font-size:13px;line-height:1.5"><div style="font-weight:700;font-size:14px;margin-bottom:6px">Pay by bank transfer</div>';
+		foreach ($bk['accounts'] as $a) {
+			$h .= '<div style="padding:8px 0;border-top:1px solid #eee"><b>' . esc_html($a['bank']) . '</b>' . ($a['branch'] ? ' · ' . esc_html($a['branch']) : '') . '<br>Account name: ' . esc_html($a['holder']) . '<br>Account #: <b>' . esc_html($a['number']) . '</b>' . ($a['transit'] ? ' · Branch #: ' . esc_html($a['transit']) : '') . ($a['type'] ? ' (' . esc_html($a['type']) . ')' : '') . ($a['swift'] ? '<br>SWIFT/BIC: ' . esc_html($a['swift']) : '') . '</div>';
+		}
+		if ($bk['note']) $h .= '<div style="padding-top:8px;border-top:1px solid #eee;color:#555">' . esc_html(str_replace('{number}', $b['number'], $bk['note'])) . '</div>';
+		return $h . '</div>';
+	}
+
 	public static function wrap($b, $intro, $btn, $link = null) {
 		$s = DJP_Settings::all();
 		$link = $link ?: DJP_Bookings::invoice_url($b);
@@ -70,6 +83,7 @@ class DJP_Emails {
 			. '<tr><td style="background:#111;padding:26px 30px;color:#ff3b41;font-size:13px;letter-spacing:3px;text-transform:uppercase">' . esc_html($s['business_name']) . '<div style="color:#fff;font-size:22px;letter-spacing:0;text-transform:none;margin-top:6px;font-family:Georgia,serif">Invoice ' . esc_html($b['number']) . '</div></td></tr>'
 			. '<tr><td style="padding:28px 30px;color:#222;font-size:15px;line-height:1.55">' . $intro
 			. '<table width="100%" style="margin-top:22px;font-size:14px;border-collapse:collapse">' . $rows . '</table>'
+			. ((func_num_args() < 4 || strpos((string) $link, '/invoice/') !== false) ? self::bank_html($b) : '')
 			. '<p style="text-align:center;margin:28px 0 8px"><a href="' . esc_url($link) . '" style="background:#e31b23;color:#fff;text-decoration:none;padding:14px 28px;border-radius:999px;font-weight:700;display:inline-block">' . esc_html($btn) . '</a></p>' . $acct
 			. '</td></tr><tr><td style="padding:18px 30px;background:#faf8f4;color:#777;font-size:12px">' . esc_html($s['business_name']) . ' · ' . esc_html($s['business_phone']) . ' · ' . esc_html($s['business_email']) . '</td></tr></table></div>';
 	}

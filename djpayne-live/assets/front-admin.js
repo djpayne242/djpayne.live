@@ -55,7 +55,10 @@
     render();
   }
   window.addEventListener('hashchange', function () { setTab(location.hash.slice(1)); });
-  app.addEventListener('click', function (e) { if (e.target.closest('[data-act=newinv]')) openInvoice(null); });
+  app.addEventListener('click', function (e) {
+    if (e.target.closest('[data-act=newinv]')) openInvoice(null);
+    if (e.target.closest('[data-act=seercpt]')) { view.bf = 'receipts'; if (view.tab === 'bookings') { var fv = $('#fa-view'); if (BK && fv) drawBookings(fv, BK); } else location.hash = '#bookings'; }
+  });
   window.addEventListener('beforeunload', function (e) { if (dirty.form || dirty.faq || dirty.site || dirty.sec || dirty.seo || dirty.msg) { e.preventDefault(); e.returnValue = ''; } });
   /* ---------- menu position (left side or top) ---------- */
   function setMenu(m, quiet) {
@@ -72,7 +75,9 @@
     var stats = '<div class="fa-stats"><div><small>Confirmed upcoming</small><b>' + S.stats.upcoming + '</b></div><div><small>Awaiting payment</small><b>' + S.stats.waiting + '</b></div><div><small>Outstanding</small><b>' + money(S.stats.owed) + '</b></div>' +
       (B.owner ? '<button type="button" class="fa-stat-link" data-act="newinv">+ New invoice</button>' : '') + '</div>';
     var warn = S.payReady || !B.owner ? '' : '<div class="fa-warn">Card payments are not switched on yet. <a href="' + esc(B.links.payments) + '">Turn on a payment method in WooCommerce →</a></div>';
-    app.innerHTML = stats + warn + '<div id="fa-view"></div>';
+    var rn = S.stats.receipts || 0;
+    var rw = rn ? '<div class="fa-warn fa-rcpt-warn"><span>🧾 <b>' + rn + ' payment receipt' + (rn > 1 ? 's' : '') + '</b> from customers to check.</span><button type="button" class="fa-btn sm red" data-act="seercpt">Review</button></div>' : '';
+    app.innerHTML = stats + warn + rw + '<div id="fa-view"></div>';
     ({ bookings: renderBookings, customers: renderCustomers, team: renderTeam, products: renderProducts, categories: renderCategories, form: renderForm, faq: renderFaq, settings: renderSettings, security: renderSecurity, seo: renderSeo, messages: renderMessages })[view.tab]();
   }
 
@@ -97,8 +102,9 @@
   function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Link copied'); }).catch(function () { prompt('Copy this link:', text); }); }
 
   /* =================== INVOICE EDITOR (create / edit) =================== */
+  function rcptWarn(n) { var w = $('.fa-rcpt-warn'); if (!w) return; if (!n) { w.remove(); return; } w.querySelector('b').textContent = n + ' payment receipt' + (n > 1 ? 's' : ''); }
   function refreshStats() {
-    api('state').then(function (r) { S.stats = r.stats; var st = $('.fa-stats'); if (st) { var bs = st.querySelectorAll('b'); bs[0].textContent = r.stats.upcoming; bs[1].textContent = r.stats.waiting; bs[2].textContent = money(r.stats.owed); } }).catch(function () {});
+    api('state').then(function (r) { S.stats = r.stats; var st = $('.fa-stats'); if (st) { var bs = st.querySelectorAll('b'); bs[0].textContent = r.stats.upcoming; bs[1].textContent = r.stats.waiting; bs[2].textContent = money(r.stats.owed); } rcptWarn(r.stats.receipts || 0); }).catch(function () {});
   }
   function openInvoice(b) {
     var st = S.settings || {}, e = b ? b.event : { city: 'Nassau', start: '19:00', end: '23:00' }, c = b ? b.client : {}, o = b ? (b.opts || {}) : {};
@@ -234,6 +240,7 @@
     if (f === 'past') return b.status !== 'cancelled' && d && d < today;
     if (f === 'cancelled') return b.status === 'cancelled';
     if (f === 'requests') return b.reqOpen;
+    if (f === 'receipts') return b.rcptNew > 0;
     return true;
   }
   function renderBookings() {
@@ -243,7 +250,7 @@
   }
   function drawBookings(v, R) {
     var today = R.today, all = R.bookings;
-    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
+    var F = [['upcoming', 'Upcoming'], ['requests', 'Requests'], ['receipts', '🧾 Receipts'], ['unpaid', 'Balance due'], ['paid', 'Paid'], ['past', 'Past'], ['cancelled', 'Cancelled'], ['all', 'All']];
     var chips = F.map(function (x) { return '<button type="button" class="fa-chip' + (view.bf === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + ' <em>' + all.filter(function (b) { return bookingFilter(b, x[0], today); }).length + '</em></button>'; }).join('');
     var q = view.bq.toLowerCase();
     var list = all.filter(function (b) {
@@ -255,9 +262,10 @@
     var rows = list.map(function (b) {
       var e = b.event;
       return '<div class="fa-row fa-bk" data-id="' + b.id + '"><div class="fa-cal">' + (e.date ? '<b>' + new Date(e.date + 'T12:00:00').getDate() + '</b><span>' + new Date(e.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short' }) + '</span>' : '<b>—</b>') + '</div>' +
-        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
+        '<button type="button" class="fa-row-main" data-act="open"><b>' + esc(b.client.first + ' ' + b.client.last) + ' ' + pill(b.status, b.status_label) + (b.user ? '' : ' <span class="fa-tag" title="Booked without an account">Guest</span>') + (b.reqOpen ? ' <span class="fa-tag req">Request</span>' : '') + (b.rcptNew ? ' <span class="fa-tag rc">🧾 Receipt to check</span>' : '') + (b.songs && (b.songs.must || b.songs.moments) ? ' <span class="fa-tag">♫ Songs</span>' : '') + '</b>' +
         '<span class="fa-meta"><span>' + esc(e.type || 'Event') + '</span><span>' + esc(fdate(e.date)) + (e.start ? ' · ' + esc(ftime(e.start)) : '') + '</span>' + (e.venue ? '<span>' + esc(e.venue) + '</span>' : '') + '<span>' + esc(b.number) + '</span></span></button>' +
         '<div class="fa-amt"><b>' + money(b.total) + '</b>' + (b.status === 'cancelled' ? '' : (b.balance > 0 ? '<small class="due">' + money(b.balance) + ' due</small>' : '<small class="ok">Paid</small>')) + '</div>' +
+        (b.status !== 'cancelled' && b.balance > 0 ? '<button type="button" class="fa-btn sm red fa-paysm" data-act="pay">Pay</button>' : '') +
         '<button type="button" class="fa-btn sm" data-act="open">Open</button></div>';
     }).join('');
     v.innerHTML = v.querySelector('.fa-head').outerHTML +
@@ -266,8 +274,76 @@
     v.onclick = function (e) {
       var c = e.target.closest('[data-bf]'); if (c) { view.bf = c.dataset.bf; drawBookings(v, R); return; }
       var row = e.target.closest('.fa-bk'); if (row && e.target.closest('[data-act=open]')) openBooking(all.filter(function (b) { return b.id === +row.dataset.id; })[0]);
+      if (row && e.target.closest('[data-act=pay]')) { var pb = all.filter(function (b) { return b.id === +row.dataset.id; })[0]; openPay(pb, null, function (nb) { var i = BK.bookings.findIndex(function (x) { return x.id === nb.id; }); if (i > -1) BK.bookings[i] = nb; drawBookings(v, BK); refreshStats(); CU = null; }); }
     };
     var qi = v.querySelector('[data-f=bq]'); qi.oninput = function () { view.bq = qi.value; var pos = qi.selectionStart; drawBookings(v, R); var n = v.querySelector('[data-f=bq]'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+  function fsize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function rcptThumb(x) {
+    return /^image\/(jpeg|png|webp)$/.test(x.mime) ? '<a class="fa-rc-th" href="' + esc(x.url) + '" target="_blank" rel="noopener" title="Open full size"><img src="' + esc(x.url) + '" alt="Receipt"></a>'
+      : '<a class="fa-rc-th fa-rc-doc" href="' + esc(x.url) + '" target="_blank" rel="noopener"><span>' + (x.mime === 'application/pdf' ? 'PDF' : 'FILE') + '</span><small>Open ↗</small></a>';
+  }
+  function rcptCard(b) {
+    if (!b.receipts || !b.receipts.length) return '';
+    var ST = { 'new': ['To check', 'p-unpaid'], approved: ['Accepted', 'p-paid'], rejected: ['Not accepted', 'p-cancelled'] };
+    var live = b.status !== 'cancelled' && b.balance > 0;
+    return '<div class="fa-card fa-rcpts"><h3>Payment receipts from the customer</h3>' + b.receipts.slice().reverse().map(function (x) {
+      var st = ST[x.status] || ST['new'];
+      return '<div class="fa-rc' + (x.status === 'new' ? ' is-new' : '') + '">' + rcptThumb(x) + '<div class="fa-rc-i"><div class="fa-rc-t"><b>' + (x.amount > 0 ? money(x.amount) : 'Amount not given') + '</b> <span class="fa-pill ' + st[1] + '">' + st[0] + '</span></div>' +
+        '<small>' + esc(fts(x.t)) + (x.bank ? ' · into ' + esc(x.bank) : '') + '</small>' + (x.note ? '<small>“' + esc(x.note) + '”</small>' : '') + '<small class="fa-rc-f">' + esc(x.name) + ' · ' + fsize(x.size) + '</small>' +
+        (x.status === 'approved' ? '<small class="ok">✓ Accepted by ' + esc(x.by || 'staff') + '</small>' : '') + (x.status === 'rejected' ? '<small class="bad">Not accepted' + (x.reason ? ': ' + esc(x.reason) : '') + '</small>' : '') +
+        (x.status === 'new' && live ? '<div class="fa-rc-btns"><button type="button" class="fa-btn sm red" data-rpay="' + esc(x.id) + '">💵 Pay with this receipt</button><button type="button" class="fa-btn sm ghost" data-rrej="' + esc(x.id) + '">Not accepted</button></div>' : '') +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+  /* Pay — bank transfer, cheque, cash or other (optionally from a customer's receipt) */
+  var PAYM = [['Bank transfer', '🏦'], ['Cheque', '🧾'], ['Cash', '💵'], ['Other', '✳️']];
+  function openPay(b, rc, done) {
+    var today = new Date(); today = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    var accts = ((S.bank || {}).accounts || []).map(function (a) { return a.bank + (a.holder ? ' — ' + a.holder : ''); });
+    var amt0 = rc && rc.amount > 0 ? Math.min(rc.amount, b.balance) : b.balance;
+    var quick = [['Full balance', b.balance]];
+    if (b.paid <= 0 && b.deposit > 0 && b.deposit < b.balance) quick.push(['Deposit', b.deposit]);
+    if (rc && rc.amount > 0 && Math.abs(rc.amount - b.balance) > .009 && rc.amount < b.balance) quick.push(['Receipt amount', rc.amount]);
+    var acctSel = function (want) { var i = accts.indexOf(want); return '<select class="fa-in" name="account">' + accts.map(function (a, k) { return '<option' + (k === i ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '<option value="">Other / not sure</option></select>'; };
+    var body = '<form class="fa-payx" novalidate>' +
+      '<div class="fa-payx-sum"><div><small>Invoice</small><b>' + esc(b.number) + '</b></div><div><small>Total</small><b>' + money(b.total) + '</b></div><div><small>Paid</small><b>' + money(b.paid) + '</b></div><div class="due"><small>Balance due</small><b>' + money(b.balance) + '</b></div></div>' +
+      (rc ? '<div class="fa-payx-rc">' + rcptThumb(rc) + '<div><b>Customer\'s receipt</b><small>' + (rc.amount > 0 ? money(rc.amount) : 'No amount given') + (rc.bank ? ' · into ' + esc(rc.bank) : '') + '</small>' + (rc.note ? '<small>“' + esc(rc.note) + '”</small>' : '') + '<small>Check it matches your bank account before you record it.</small></div></div>' : '') +
+      '<span class="fa-lbl">How was it paid?</span><div class="fa-mtd" role="radiogroup">' + PAYM.map(function (m, i) { return '<label><input type="radio" name="method" value="' + m[0] + '"' + (i === 0 ? ' checked' : '') + '><span><i>' + m[1] + '</i>' + m[0] + '</span></label>'; }).join('') + '</div>' +
+      '<div class="fa-payx-g">' +
+        '<label class="w2">Amount received<div class="fa-amtrow"><input class="fa-in" name="amount" inputmode="decimal" value="' + amt0.toFixed(2) + '">' + quick.map(function (q) { return '<button type="button" class="fa-chip" data-amt="' + q[1].toFixed(2) + '">' + q[0] + ' · ' + money(q[1]) + '</button>'; }).join('') + '</div></label>' +
+        '<label data-for="other" hidden class="w2">What kind of payment? <input class="fa-in" name="kind" placeholder="e.g. Mobile money, card in person, trade"></label>' +
+        '<label data-for="bank cheque">Paid into' + acctSel(rc ? rc.bank : '') + '</label>' +
+        '<label data-for="bank cheque other"><span data-reflab>Transfer reference</span><input class="fa-in" name="ref" placeholder="Optional"></label>' +
+        '<label>Date received<input class="fa-in" type="date" name="date" value="' + today + '" max="' + today + '"></label>' +
+        '<label>Note<input class="fa-in" name="note" placeholder="Optional"></label>' +
+      '</div></form>';
+    var pm = sheet('💵 Pay · ' + esc(b.client.first + ' ' + b.client.last), body, '<button type="button" class="fa-btn ghost" data-act="close">Cancel</button><span style="flex:1"></span><button type="button" class="fa-btn red" data-act="dopay">Record payment</button>');
+    pm.classList.add('fa-paymodal');
+    var fm = pm.querySelector('.fa-payx'), go = pm.querySelector('[data-act=dopay]');
+    function val() { return parseFloat(String(fm.amount.value).replace(/[^0-9.]/g, '')) || 0; }
+    function sync() {
+      var m = fm.querySelector('[name=method]:checked').value, key = { 'Bank transfer': 'bank', Cheque: 'cheque', Cash: 'cash', Other: 'other' }[m];
+      $$('[data-for]', fm).forEach(function (el) { el.hidden = el.dataset.for.split(' ').indexOf(key) < 0; });
+      fm.querySelector('[data-reflab]').textContent = key === 'cheque' ? 'Cheque number' : (key === 'other' ? 'Reference' : 'Transfer reference');
+      go.textContent = 'Record ' + money(val()) + ' · ' + m;
+    }
+    fm.addEventListener('change', sync); fm.addEventListener('input', sync);
+    fm.addEventListener('click', function (e) { var q = e.target.closest('[data-amt]'); if (q) { fm.amount.value = q.dataset.amt; sync(); } });
+    fm.addEventListener('submit', function (e) { e.preventDefault(); go.click(); });
+    go.addEventListener('click', function () {
+      var amt = val(), m = fm.querySelector('[name=method]:checked').value, bankish = m === 'Bank transfer' || m === 'Cheque';
+      if (!(amt > 0)) { toast('Enter the amount received', true); fm.amount.focus(); return; }
+      if (amt > b.balance + 0.009) { toast('That is more than the balance due (' + money(b.balance) + ')', true); fm.amount.focus(); return; }
+      if (m === 'Other' && !fm.kind.value.trim()) { toast('Say what kind of payment it was', true); fm.kind.focus(); return; }
+      var note = m === 'Other' ? fm.kind.value.trim() + (fm.note.value.trim() ? ' — ' + fm.note.value.trim() : '') : fm.note.value.trim();
+      go.disabled = true; go.textContent = 'Saving…';
+      api('booking/' + b.id + '/payment', 'POST', { amount: amt, method: m, account: bankish ? fm.account.value : '', ref: m === 'Cash' ? '' : fm.ref.value.trim(), note: note, date: fm.date.value, receipt: rc ? rc.id : '' })
+        .then(function (r) { toast(money(amt) + ' ' + m.toLowerCase() + ' recorded' + (r.booking.balance <= 0 ? ' — paid in full 🎉' : ' — ' + money(r.booking.balance) + ' left')); pm.close(); done(r.booking); })
+        .catch(function (er) { go.disabled = false; sync(); fail(er); });
+    });
+    sync();
+    setTimeout(function () { fm.amount.focus(); fm.amount.select(); }, 60);
   }
   function reqCard(b) {
     if (!b.requests || !b.requests.length) return '';
@@ -309,8 +385,9 @@
       (e.notes ? '<div class="fa-card"><h3>Notes from the client</h3><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p></div>' : '') +
       reqCard(b) + songCard(b) +
       '<div class="fa-card"><h3>Invoice</h3>' + lines + '</div>' +
+      rcptCard(b) +
       '<div class="fa-card"><h3>Payments</h3>' + pays +
-      (canPay ? '<form class="fa-pay" novalidate><b>Record a payment</b><div class="fa-pay-f"><label>Amount<input class="fa-in" name="amount" inputmode="decimal" value="' + b.balance.toFixed(2) + '"></label><label>Method<select class="fa-in" name="method"><option>Cash</option><option>Bank transfer</option><option>Card (in person)</option><option>Cheque</option><option>Other</option></select></label><label>Note<input class="fa-in" name="note" placeholder="Optional"></label><button class="fa-btn red" type="submit">Record</button></div></form>' : '') + '</div>' +
+      (canPay ? '<div class="fa-paybar"><button type="button" class="fa-btn red fa-paybig" data-act="pay">💵 Pay</button><span class="fa-hint">Record a bank transfer, cheque, cash or other payment · ' + money(b.balance) + ' due</span></div>' : '') + '</div>' +
       (b.log && b.log.length ? '<details class="fa-log"><summary>History</summary>' + b.log.map(function (l) { return '<div><span>' + esc(fts(l.t)) + '</span> ' + esc(l.m) + '</div>'; }).join('') + '</details>' : '');
     var foot = '<a class="fa-btn" href="' + esc(b.invoice) + '" target="_blank" rel="noopener">View invoice ↗</a><button type="button" class="fa-btn ghost" data-act="copy">Copy invoice link</button>' +
       (b.edit && b.status !== 'cancelled' && b.balance > 0 ? '<button type="button" class="fa-btn" data-act="addsvc">＋ Add a service</button>' : '') +
@@ -343,10 +420,22 @@
     function updated(nb) {
       var i = BK.bookings.findIndex(function (x) { return x.id === nb.id; }); if (i > -1) BK.bookings[i] = nb;
       m.close(); openBooking(nb); if (view.tab === 'bookings') drawBookings($('#fa-view'), BK);
-      api('state').then(function (r) { S.stats = r.stats; var st = $('.fa-stats'); if (st) { var bs = st.querySelectorAll('b'); bs[0].textContent = r.stats.upcoming; bs[1].textContent = r.stats.waiting; bs[2].textContent = money(r.stats.owed); } });
+      refreshStats();
       CU = null;
     }
     m.addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-act=pay]')) { openPay(b, null, updated); return; }
+      var rp = ev.target.closest('[data-rpay]');
+      if (rp) { openPay(b, b.receipts.filter(function (x) { return x.id === rp.dataset.rpay; })[0], updated); return; }
+      var rj = ev.target.closest('[data-rrej]');
+      if (rj) {
+        var why = prompt('Why wasn\'t this receipt accepted? The customer sees this (optional).', 'We couldn\'t find this transfer in our account yet.');
+        if (why === null) return;
+        var em = confirm('Email ' + (c.first || 'the customer') + ' to let them know?');
+        rj.disabled = true;
+        api('booking/' + b.id + '/receipt', 'POST', { rid: rj.dataset.rrej, decision: 'reject', reason: why, email: em ? 1 : 0 }).then(function (r) { toast(em ? 'Marked not accepted — the customer was emailed' : 'Marked not accepted'); updated(r.booking); }).catch(function (er) { rj.disabled = false; fail(er); });
+        return;
+      }
       var dec = ev.target.closest('[data-dec]');
       if (dec) {
         var box = dec.closest('.fa-req'), approve = dec.dataset.dec === 'approve';
@@ -949,9 +1038,39 @@
     if (!SITE.available) widgets = '<section class="fa-card"><h2>Website widgets</h2><p>' + esc(SITE.message || 'Website widgets need the DJ Payne Live theme.') + '</p></section>';
     else widgets = '<section class="fa-w-wrap"><div class="fa-w-head"><div><h2>Website widgets <small>A–Z</small></h2><p class="fa-hint">Every section of the website. Open one to change its content, or its Advanced settings (show/hide, phones, spacing, colours, custom CSS).</p></div><input class="fa-in" data-f="wq" placeholder="Find a widget…" value="' + esc(view.wq || '') + '"></div><div class="fa-w-list-all">' +
       SITE.sections.map(function (sec) { return widgetHTML(sec); }).join('') + '</div></section>';
-    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + setNav('settings') + menuCard + widgets;
+    v.innerHTML = '<div class="fa-head"><div><h1>Settings</h1><p>Your main settings first, then every website widget A–Z. Changes here are the same as Appearance → Customize and the Elementor widgets\' shared content.</p></div></div>' + setNav('settings') + menuCard + bankCard() + widgets;
+    bindBank(v);
     filterW(v);
     bindSettings(v);
+  }
+  function bankRow(a, i) {
+    var F = S.bankFields || {};
+    return '<div class="fa-w-item" data-acct><div class="fa-w-item-hd"><b>Account ' + (i + 1) + '</b><span><button type="button" class="fa-btn sm danger" data-act="rmacct">Remove</button></span></div><div class="fa-w-grid">' +
+      Object.keys(F).map(function (k) { return '<label class="fa-w-f"><span class="fa-lbl">' + esc(F[k]) + '</span><input class="fa-in" data-bk="' + k + '" value="' + esc(a[k] || '') + '"></label>'; }).join('') + '</div></div>';
+  }
+  function bankCard() {
+    var bk = S.bank || { accounts: [], note: '' };
+    return '<section class="fa-card fa-set-main fa-bankset" id="fa-bank"><h2>Bank transfer details</h2><p class="fa-hint">Shown on every invoice (and invoice emails) that has a balance due. Customers can upload their transfer receipt there, and you\'ll see it in Bookings with a <b>Pay</b> button.</p>' +
+      '<form novalidate><div class="fa-bank-list">' + (bk.accounts.length ? bk.accounts : [{}]).map(bankRow).join('') + '</div>' + (bk.accounts.length ? '' : '<p class="fa-warn" style="margin:10px 0 0">No bank accounts yet — add yours and save, and they\'ll appear on every invoice with a balance due.</p>') +
+      '<button type="button" class="fa-btn sm" data-act="addacct">+ Add a bank account</button>' +
+      '<label class="fa-w-f w2" style="margin-top:14px"><span class="fa-lbl">Instructions under the accounts ({number} = invoice number)</span><textarea class="fa-in" rows="2" data-bnote>' + esc(bk.note || '') + '</textarea></label>' +
+      '<div class="fa-w-actions"><button class="fa-btn red" type="submit">Save bank details</button></div></form></section>';
+  }
+  function bindBank(v) {
+    var box = $('#fa-bank', v); if (!box) return;
+    var list = box.querySelector('.fa-bank-list'), fm = box.querySelector('form');
+    function renum() { $$('[data-acct]', list).forEach(function (el, i) { el.querySelector('.fa-w-item-hd b').textContent = 'Account ' + (i + 1); }); box.querySelector('[data-act=addacct]').hidden = $$('[data-acct]', list).length >= 6; }
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('[data-act=addacct]')) { var d = document.createElement('div'); d.innerHTML = bankRow({}, 0); list.appendChild(d.firstChild); renum(); list.lastChild.querySelector('input').focus(); }
+      var rm = e.target.closest('[data-act=rmacct]'); if (rm && confirm('Remove this bank account from your invoices?')) { rm.closest('[data-acct]').remove(); renum(); }
+    });
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var out = { note: fm.querySelector('[data-bnote]').value, accounts: $$('[data-acct]', list).map(function (el) { var o = {}; $$('[data-bk]', el).forEach(function (i) { o[i.dataset.bk] = i.value.trim(); }); return o; }) };
+      var bt = fm.querySelector('[type=submit]'); bt.disabled = true; bt.textContent = 'Saving…';
+      api('bank', 'POST', out).then(function (r) { S.bank = r.bank; list.innerHTML = r.bank.accounts.map(bankRow).join(''); renum(); toast('Bank details saved — shown on your invoices'); }).catch(fail).then(function () { bt.disabled = false; bt.textContent = 'Save bank details'; });
+    });
+    renum();
   }
   function widgetHTML(sec) {
     var on = openW === sec.key;

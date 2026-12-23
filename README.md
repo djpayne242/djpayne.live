@@ -2,6 +2,13 @@
 
 The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** for packages, online booking, instant invoices, credit-card payment through WooCommerce, and the front-end admin page.
 
+## 1.11.0 — Bank transfers, receipts and Pay
+- **Bank details on every invoice** with a balance due (and in invoice emails), with Copy buttons. Bank numbers are not stored in the code — enter them in DJ Admin → Settings → Bank transfer details.
+- **Customers upload their transfer receipt** on the invoice — JPG, PNG, WebP, HEIC or PDF up to 10 MB. Files are checked to be real photos/PDFs, saved with private random names in a locked folder, and only staff can open them. You get an email alert.
+- **DJ Admin → Bookings:** "🧾 N payment receipts to check" notice, a 🧾 Receipts filter, a **Pay** button on every booking with a balance, and a receipts card with the photo/PDF, **Pay with this receipt** and **Not accepted** (optional email to the customer).
+- **Pay pop-up:** Bank transfer · Cheque · Cash · Other, amount (full balance / deposit / receipt amount), which account, transfer ref or cheque number, date received and a note.
+- Card payment buttons only show once a WooCommerce card gateway is switched on.
+
 ## 1.10.0 — Booking calendar
 - New **Booking calendar** section right under Packages on the home page (also a shortcode `[djp_calendar]`, an Elementor widget and a Customizer section).
 - Green = open, yellow = held by an invoice that isn't paid yet, red = booked (deposit or paid) or a day you blocked. Guests only see times, never names, venues or prices.
