@@ -207,10 +207,12 @@ class DJP_FrontAdmin {
 		$t = function ($a, $k) { return sanitize_text_field((string) ($a[$k] ?? '')); };
 		$c = (array) ($p['client'] ?? []); $ev = (array) ($p['event'] ?? []); $o = (array) ($p['opts'] ?? []);
 		$client = ['first' => $t($c, 'first'), 'last' => $t($c, 'last'), 'email' => sanitize_email((string) ($c['email'] ?? '')), 'phone' => $t($c, 'phone')];
-		$date = $t($ev, 'date'); $start = $t($ev, 'start'); $end = $t($ev, 'end');
+		$date = $t($ev, 'date'); $start = $t($ev, 'start'); $end = $t($ev, 'end'); $edate = $t($ev, 'end_date');
 		$event = [
 			'type' => $t($ev, 'type'), 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '',
 			'start' => preg_match('/^\d{2}:\d{2}$/', $start) ? $start : '', 'end' => preg_match('/^\d{2}:\d{2}$/', $end) ? $end : '',
+			'end_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $edate) ? $edate : '',
+			'name' => mb_substr($t($ev, 'name'), 0, 120),
 			'guests' => (int) ($ev['guests'] ?? 0) ?: '', 'venue' => $t($ev, 'venue'), 'address' => $t($ev, 'address'), 'city' => $t($ev, 'city'),
 			'notes' => sanitize_textarea_field((string) ($ev['notes'] ?? '')),
 		];
@@ -236,7 +238,8 @@ class DJP_FrontAdmin {
 	/** Live total while the invoice is being built. */
 	public static function invoice_preview(WP_REST_Request $req) {
 		[$client, $event, $items, $opts] = self::inv_input($req);
-		return ['quote' => DJP_Pricing::quote($items, DJP_Pricing::hours($event['start'], $event['end']), $opts)];
+		$event['end_date'] = $event['date'] ? DJP_Bookings::end_date($event) : '';
+		return ['quote' => DJP_Pricing::quote($items, DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end']), $opts), 'hours' => DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end'])];
 	}
 
 	/** Create (no id) or update an invoice. next: view | email | pay */
@@ -248,7 +251,10 @@ class DJP_FrontAdmin {
 		$next = sanitize_key((string) ($req->get_param('next') ?: 'view'));
 		if ($client['first'] === '') return self::err('Please enter the client\'s first name.');
 		if (!is_email($client['email'])) return self::err('Please enter the client\'s email address.');
-		$hours = DJP_Pricing::hours($event['start'], $event['end']);
+		if ($event['end_date'] && $event['date'] && $event['end_date'] < $event['date']) return self::err('The end date can\'t be before the start date.');
+		$event['end_date'] = $event['date'] ? DJP_Bookings::end_date($event) : '';
+		if ($event['date'] && $event['start'] && $event['end'] && !DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end'])) return self::err('The event has to end after it starts — check the end date and end time.');
+		$hours = DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end']);
 		if (!DJP_Pricing::quote($items, $hours, $opts)['lines']) return self::err('Add at least one package, service, add-on or custom line.');
 		if ($id) {
 			$b = DJP_Bookings::get($id);

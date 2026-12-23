@@ -346,8 +346,7 @@ class DJP_Accounts {
 	private static function fmt_date($d, $long = true) { return $d ? date_i18n($long ? 'l, F j, Y' : 'D, M j, Y', strtotime($d . ' 12:00')) : 'Date to be set'; }
 	private static function fmt_time($t) { return $t ? date_i18n('g:i A', strtotime('2000-01-01 ' . $t)) : ''; }
 	private static function when_text($e) {
-		$t = !empty($e['start']) ? self::fmt_time($e['start']) . ' – ' . self::fmt_time($e['end'] ?? '') : '';
-		return trim(self::fmt_date($e['date'] ?? '', false) . ($t ? ' · ' . $t : '') . (!empty($e['venue']) ? ' · ' . $e['venue'] : ''));
+		return trim((!empty($e['date']) ? DJP_Bookings::when($e) : self::fmt_date('', false)) . (!empty($e['venue']) ? ' · ' . $e['venue'] : ''));
 	}
 	private static function countdown($b) {
 		$left = class_exists('DJP_Portal') ? DJP_Portal::days_left($b) : null;
@@ -378,7 +377,7 @@ class DJP_Accounts {
 		<div class="acc-next-main">
 			<span class="acc-eyebrow">Your next event</span>
 			<h2><?php echo esc_html($e['type'] ?: 'Your event'); ?></h2>
-			<p class="acc-next-when"><?php echo esc_html(self::fmt_date($e['date'] ?? '')); ?><?php echo !empty($e['start']) ? ' · ' . esc_html(self::fmt_time($e['start']) . ' – ' . self::fmt_time($e['end'] ?? '')) : ''; ?></p>
+			<p class="acc-next-when"><?php echo esc_html(!empty($e['date']) ? DJP_Bookings::when($e, true) : self::fmt_date('')); ?></p>
 			<?php if (!empty($e['venue']) || !empty($e['address'])) : ?><p class="acc-next-where"><?php echo esc_html(trim(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? ''])))); ?></p><?php endif; ?>
 			<?php if ($items) : ?><p class="acc-next-items"><?php echo esc_html(implode(' · ', $items)); ?></p><?php endif; ?>
 		</div>

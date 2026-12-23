@@ -590,3 +590,12 @@ button.fa-stat-link{background:transparent;font-family:Manrope,sans-serif;cursor
  .fa-iv-pr{margin-left:34px;width:calc(100% - 34px)}
  .fa-iv-money .fa-in{width:96px}
 }
+
+.fa-card-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.fa-card-hd h3{margin:0}
+
+/* 1.12.1 — end date + event name */
+.fa-iv-span{margin:-2px 0 0;min-height:18px;grid-column:1/-1}
+.fa-iv-span b{color:var(--ink)}
+.fa-iv-span .bad{color:#ff8a8d;font-weight:700}
+.fa-evname{color:var(--ink);font-weight:800}

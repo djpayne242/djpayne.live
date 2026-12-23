@@ -54,7 +54,7 @@ class DJP_Messages {
 		$v = [
 			'first' => $b['client']['first'] ?? '', 'last' => $b['client']['last'] ?? '', 'name' => trim(($b['client']['first'] ?? '') . ' ' . ($b['client']['last'] ?? '')),
 			'number' => $b['number'], 'total' => djp_money($q['total']), 'deposit' => djp_money($q['deposit']), 'balance' => djp_money($b['balance']), 'paid' => djp_money($b['paid'] ?? 0),
-			'event' => $e['type'] ?? 'event', 'date' => $date, 'venue' => $e['venue'] ?? '',
+			'event' => $e['type'] ?? 'event', 'event_name' => $e['name'] ?? '', 'when' => DJP_Bookings::when($e), 'date' => $date, 'venue' => $e['venue'] ?? '',
 			'link' => DJP_Bookings::invoice_url($b), 'business' => $br['name'], 'phone' => $br['phone'], 'email' => $br['email'], 'contact' => $br['phone'] ?: $br['email'],
 			'pay_line' => !$br['card'] ? ($dep ? 'A ' . djp_money($q['deposit']) . ' deposit secures your booking — bank transfer details are on your invoice, or pay in full.' : (($b['balance'] ?? 0) > 0 ? 'Bank transfer details are on your invoice.' : 'This invoice is paid in full — thank you!')) : ($dep ? 'Pay a ' . djp_money($q['deposit']) . ' deposit by card to lock in your date, or pay in full.' : (($b['balance'] ?? 0) > 0 ? 'You can pay securely by card using the button below.' : 'This invoice is paid in full — thank you!')),
 			'pay_short' => $dep ? 'A ' . djp_money($q['deposit']) . ' deposit secures your ' . ($br['own'] ? 'date.' : 'booking.') : '',

@@ -41,7 +41,8 @@ class DJP_Calendar {
 			$b = DJP_Bookings::get($id);
 			if (!$b || $b['status'] === 'cancelled' || empty($b['event']['date']) || !empty($b['issuer'])) continue;
 			$d = $b['event']['date'];
-			$days[$d][] = ['from' => self::t12($b['event']['start'] ?? ''), 'to' => self::t12($b['event']['end'] ?? ''), 's' => $b['status'] === 'unpaid' ? 'pending' : 'booked', 'k' => $b['event']['start'] ?? ''];
+			$ed = DJP_Bookings::end_date($b['event']);
+			$days[$d][] = ['from' => self::t12($b['event']['start'] ?? ''), 'to' => self::t12($b['event']['end'] ?? '') . ($ed && $ed !== $d ? ' (' . date_i18n('D, M j', strtotime($ed . ' 12:00')) . ')' : ''), 's' => $b['status'] === 'unpaid' ? 'pending' : 'booked', 'k' => $b['event']['start'] ?? ''];
 		}
 		foreach ($days as &$list) { usort($list, function ($a, $b) { return strcmp($a['k'], $b['k']); }); foreach ($list as &$x) unset($x['k']); unset($x); }
 		unset($list);

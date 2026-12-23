@@ -65,7 +65,7 @@ class DJP_Portal {
 		}
 		$songs = (array) ($b['songs'] ?? []);
 		return [
-			'id' => $b['id'], 'number' => $b['number'], 'type' => $b['event']['type'] ?? 'Event', 'date' => $b['event']['date'] ?? '', 'start' => $b['event']['start'] ?? '', 'end' => $b['event']['end'] ?? '',
+			'id' => $b['id'], 'number' => $b['number'], 'type' => $b['event']['type'] ?? 'Event', 'date' => $b['event']['date'] ?? '', 'start' => $b['event']['start'] ?? '', 'end' => $b['event']['end'] ?? '', 'end_date' => DJP_Bookings::end_date($b['event']), 'when' => DJP_Bookings::when($b['event']), 'name' => $b['event']['name'] ?? '',
 			'status' => $b['status'], 'locked' => self::locked($b), 'songsOpen' => self::songs_open($b), 'daysLeft' => self::days_left($b),
 			'items' => $items, 'pkg' => $pkg,
 			'total' => djp_money($b['quote']['total']), 'balance' => djp_money($b['balance']),
@@ -259,7 +259,8 @@ class DJP_Portal {
 		if ($ok && $req['type'] === 'change' && !empty($req['fields'])) {
 			$b = DJP_Bookings::get($id);
 			$ev = array_merge($b['event'], $req['fields']);
-			$hours = DJP_Pricing::hours($ev['start'] ?? '', $ev['end'] ?? '') ?: (float) ($b['event']['hours'] ?? 0);
+			$ev['end_date'] = ''; $ev['end_date'] = DJP_Bookings::end_date($ev);
+			$hours = DJP_Pricing::span($ev['date'] ?? '', $ev['start'] ?? '', $ev['end_date'], $ev['end'] ?? '') ?: (float) ($b['event']['hours'] ?? 0);
 			$ev['hours'] = $hours;
 			$b2 = get_post_meta($id, '_djp', true);
 			$b2['event'] = $ev;

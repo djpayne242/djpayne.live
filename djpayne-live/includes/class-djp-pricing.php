@@ -8,6 +8,18 @@ if (!defined('ABSPATH')) exit;
 class DJP_Pricing {
 
 	/** Event length in hours from "HH:MM" start/end (wraps past midnight), rounded up to 0.5. */
+	/** Event length from real start/end date + time (events can end the next day or later). Falls back to times only. */
+	public static function span($date, $start, $end_date, $end) {
+		$ok = function ($d) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $d); };
+		$tm = function ($t) { return preg_match('/^\d{1,2}:\d{2}$/', (string) $t); };
+		if ($ok($date) && $ok($end_date) && $tm($start) && $tm($end)) {
+			$a = strtotime($date . ' ' . $start . ' UTC'); $b = strtotime($end_date . ' ' . $end . ' UTC');
+			if ($b <= $a) return 0;
+			return ceil((($b - $a) / 3600) * 2) / 2;
+		}
+		return self::hours($start, $end);
+	}
+
 	public static function hours($start, $end) {
 		if (!preg_match('/^(\d{1,2}):(\d{2})$/', (string) $start, $a) || !preg_match('/^(\d{1,2}):(\d{2})$/', (string) $end, $b)) return 0;
 		$s = (int) $a[1] * 60 + (int) $a[2];

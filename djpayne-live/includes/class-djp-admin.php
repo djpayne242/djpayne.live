@@ -126,7 +126,7 @@ class DJP_Admin {
 		}
 		echo '</div></div><div class="djp-col-side">';
 		echo '<div class="djp-box"><h2>Client</h2><p><strong>' . esc_html($c['first'] . ' ' . $c['last']) . '</strong><br><a href="mailto:' . esc_attr($c['email']) . '">' . esc_html($c['email']) . '</a><br><a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $c['phone'])) . '">' . esc_html($c['phone']) . '</a></p></div>';
-		echo '<div class="djp-box"><h2>Event</h2><p><strong>' . esc_html($e['type'] ?? '') . '</strong><br>' . esc_html(!empty($e['date']) ? date_i18n('l, F j, Y', strtotime($e['date'])) : '') . '<br>' . esc_html(($e['start'] ?? '') . ' – ' . ($e['end'] ?? '')) . ' (' . esc_html(DJP_Pricing::num($e['hours'] ?? 0)) . ' hrs)<br>' . esc_html(($e['guests'] ?? '') ? $e['guests'] . ' guests' : '') . '<br>' . esc_html(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? '']))) . '</p>';
+		echo '<div class="djp-box"><h2>Event</h2><p>' . (!empty($e['name']) ? '<strong style="font-size:15px">' . esc_html($e['name']) . '</strong><br>' : '') . '<strong>' . esc_html($e['type'] ?? '') . '</strong><br>' . esc_html(DJP_Bookings::when($e, true)) . ' (' . esc_html(DJP_Pricing::num($e['hours'] ?? 0)) . ' hrs)<br>' . esc_html(($e['guests'] ?? '') ? $e['guests'] . ' guests' : '') . '<br>' . esc_html(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? '']))) . '</p>';
 		if (!empty($e['notes'])) echo '<p class="djp-notes">' . nl2br(esc_html($e['notes'])) . '</p>';
 		echo '</div>';
 		echo '<div class="djp-box"><h2>Status</h2><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">' . wp_nonce_field('djp_status_' . $id, '_wpnonce', true, false) . '<input type="hidden" name="action" value="djp_status"><input type="hidden" name="id" value="' . $id . '">';
@@ -159,8 +159,9 @@ class DJP_Admin {
 		$in('client[email]', 'Email', $c['email'], 'email', 'required'); $in('client[phone]', 'Phone', $c['phone'], 'tel');
 		echo '</div></div><div class="djp-box"><h2>Event</h2><div class="djp-f2">';
 		echo '<label>Event type<select name="event[type]">'; foreach (DJP_Settings::event_types() as $t) echo '<option' . selected($e['type'], $t, false) . '>' . esc_html($t) . '</option>'; echo '</select></label>';
-		$in('event[date]', 'Date', $e['date'], 'date', 'required');
-		$in('event[start]', 'Start time', $e['start'], 'time', 'step="900"'); $in('event[end]', 'End time', $e['end'], 'time', 'step="900"');
+		$in('event[name]', 'Event name (optional — heading on the invoice)', $e['name'] ?? '', 'text', 'maxlength="120"');
+		$in('event[date]', 'Start date', $e['date'], 'date', 'required'); $in('event[start]', 'Start time', $e['start'], 'time', 'step="900"');
+		$in('event[end_date]', 'End date', DJP_Bookings::end_date($e), 'date'); $in('event[end]', 'End time', $e['end'], 'time', 'step="900"');
 		$in('event[guests]', 'Guests', $e['guests'], 'number', 'min="0"'); $in('event[venue]', 'Venue', $e['venue']);
 		$in('event[address]', 'Address', $e['address']); $in('event[city]', 'City / Island', $e['city']);
 		echo '<label class="w2">Notes (shown on invoice)<textarea name="event[notes]" rows="2">' . esc_textarea($e['notes']) . '</textarea></label></div></div>';
@@ -203,7 +204,7 @@ class DJP_Admin {
 		$t = function ($a, $k) { return sanitize_text_field($a[$k] ?? ''); };
 		$client = ['first' => $t($p['client'], 'first'), 'last' => $t($p['client'], 'last'), 'email' => sanitize_email($p['client']['email'] ?? ''), 'phone' => $t($p['client'], 'phone')];
 		$ev = $p['event'] ?? [];
-		$event = ['type' => $t($ev, 'type'), 'date' => $t($ev, 'date'), 'start' => $t($ev, 'start'), 'end' => $t($ev, 'end'), 'guests' => (int) ($ev['guests'] ?? 0) ?: '', 'venue' => $t($ev, 'venue'), 'address' => $t($ev, 'address'), 'city' => $t($ev, 'city'), 'notes' => sanitize_textarea_field($ev['notes'] ?? '')];
+		$event = ['type' => $t($ev, 'type'), 'date' => $t($ev, 'date'), 'start' => $t($ev, 'start'), 'end' => $t($ev, 'end'), 'name' => mb_substr($t($ev, 'name'), 0, 120), 'end_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $t($ev, 'end_date')) ? $t($ev, 'end_date') : '', 'guests' => (int) ($ev['guests'] ?? 0) ?: '', 'venue' => $t($ev, 'venue'), 'address' => $t($ev, 'address'), 'city' => $t($ev, 'city'), 'notes' => sanitize_textarea_field($ev['notes'] ?? '')];
 		$items = [];
 		foreach ((array) ($p['items'] ?? []) as $iid => $it) if (!empty($it['on'])) $items[] = ['id' => (int) $iid, 'qty' => max(1, (int) ($it['qty'] ?? 1))];
 		$o = $p['opts'] ?? [];
@@ -224,7 +225,8 @@ class DJP_Admin {
 			if (!$b) wp_die('Not found');
 			$b['client'] = $client; $b['event'] = array_merge($b['event'], $event);
 			DJP_Bookings::save($id, $b);
-			DJP_Bookings::reprice($id, $items, DJP_Pricing::hours($event['start'], $event['end']), $opts);
+			$event['end_date'] = DJP_Bookings::end_date($event);
+			DJP_Bookings::reprice($id, $items, DJP_Pricing::span($event['date'], $event['start'], $event['end_date'], $event['end']), $opts);
 			self::back(self::url(['view' => $id]), 'Invoice updated.');
 		}
 		if (!is_email($client['email'])) self::back(admin_url('admin.php?page=djp-new'), 'Please enter the client email.');

@@ -16,6 +16,26 @@ class DJP_Bookings {
 		register_post_type(self::PT, ['public' => false, 'show_ui' => false, 'label' => 'Bookings', 'supports' => ['title']]);
 	}
 
+	/** End date of an event: saved one, else the start date (or the next day when the end time is earlier than the start). */
+	public static function end_date($e) {
+		$d = $e['date'] ?? '';
+		if (!empty($e['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $e['end_date'])) return $e['end_date'];
+		if (!$d) return '';
+		if (!empty($e['start']) && !empty($e['end']) && strcmp(str_pad($e['end'], 5, '0', STR_PAD_LEFT), str_pad($e['start'], 5, '0', STR_PAD_LEFT)) <= 0) return gmdate('Y-m-d', strtotime($d . ' 12:00 UTC') + DAY_IN_SECONDS);
+		return $d;
+	}
+	/** "Sat, Aug 14, 2027 · 11:00 PM – 2:00 AM (ends Sun, Aug 15)" */
+	public static function when($e, $long = false) {
+		$t = function ($x) { return $x ? date_i18n('g:i A', strtotime('2000-01-01 ' . $x)) : ''; };
+		$d = $e['date'] ?? ''; $ed = self::end_date($e);
+		$out = $d ? date_i18n($long ? 'l, F j, Y' : 'D, M j, Y', strtotime($d . ' 12:00')) : '';
+		if (!empty($e['start'])) {
+			$out .= ($out ? ' · ' : '') . $t($e['start']) . (!empty($e['end']) ? ' – ' . $t($e['end']) : '');
+			if ($d && $ed && $ed !== $d) $out .= ' (ends ' . date_i18n(substr($ed, 0, 4) !== substr($d, 0, 4) ? 'D, M j, Y' : 'D, M j', strtotime($ed . ' 12:00')) . ')';
+		} elseif ($d && $ed && $ed !== $d) $out .= ' – ' . date_i18n($long ? 'l, F j, Y' : 'D, M j, Y', strtotime($ed . ' 12:00'));
+		return $out;
+	}
+
 	public static function next_number($prefix = '') {
 		$own = !$prefix;
 		$prefix = $prefix ?: (DJP_Settings::get('invoice_prefix') ?: 'DJP');
@@ -28,7 +48,8 @@ class DJP_Bookings {
 
 	/** Create a booking + invoice. $d: client[], event[], items[], opts[], source */
 	public static function create($d) {
-		$hours = DJP_Pricing::hours($d['event']['start'] ?? '', $d['event']['end'] ?? '');
+		$d['event']['end_date'] = self::end_date($d['event']);
+		$hours = DJP_Pricing::span($d['event']['date'] ?? '', $d['event']['start'] ?? '', $d['event']['end_date'], $d['event']['end'] ?? '');
 		if (!empty($d['event']['hours'])) $hours = (float) $d['event']['hours'];
 		$quote = DJP_Pricing::quote($d['items'] ?? [], $hours, $d['opts'] ?? []);
 		if (empty($quote['lines'])) return new WP_Error('djp_empty', 'Please choose at least one package, service or add-on.');

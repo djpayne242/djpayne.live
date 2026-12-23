@@ -23,7 +23,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 <meta charset="<?php bloginfo('charset'); ?>">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title><?php echo esc_html('Invoice ' . $b['number'] . ' · ' . $s['business_name']); ?></title>
+<title><?php echo esc_html('Invoice ' . $b['number'] . (!empty($b['event']['name']) ? ' · ' . $b['event']['name'] : '') . ' · ' . DJP_Issuers::brand($b)['name']); ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?php echo esc_url(DJP_URL . 'assets/invoice.css?v=' . DJP_VERSION); ?>">
@@ -75,6 +75,7 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 		</div>
 	</header>
 
+	<?php if (!empty($e['name'])) : ?><h1 class="inv-title"><?php echo esc_html($e['name']); ?></h1><?php endif; ?>
 	<section class="inv-parties">
 		<div>
 			<h3>Billed to</h3>
@@ -83,8 +84,11 @@ $rcptSt = ['new' => ['Checking', 'r-new'], 'approved' => ['Accepted', 'r-ok'], '
 		<?php if ($hasEvent) : ?><div>
 			<h3>Event</h3>
 			<p><strong><?php echo esc_html($e['type'] ?: 'Event'); ?></strong><?php if (!empty($e['guests'])) echo ' · ' . esc_html($e['guests']) . ' guests'; ?><br>
-			<?php if (!empty($e['date'])) echo esc_html(date_i18n('l, F j, Y', strtotime($e['date']))); ?><br>
-			<?php echo esc_html(trim($fmtTime($e['start'] ?? '') . ' – ' . $fmtTime($e['end'] ?? ''), ' –')); ?><?php if (!empty($e['hours'])) echo ' (' . esc_html(DJP_Pricing::num($e['hours'])) . ' hrs)'; ?><br>
+			<?php
+			$djp_ed = DJP_Bookings::end_date($e);
+			if (!empty($e['date'])) echo esc_html(date_i18n('l, F j, Y', strtotime($e['date']))) . (!empty($e['start']) ? ' · ' . esc_html($fmtTime($e['start'])) : '') . '<br>';
+			if (!empty($e['end']) || ($djp_ed && $djp_ed !== ($e['date'] ?? ''))) echo 'Ends ' . esc_html(trim(($djp_ed && $djp_ed !== ($e['date'] ?? '') ? date_i18n('l, F j, Y', strtotime($djp_ed)) . ' · ' : '') . $fmtTime($e['end'] ?? ''), ' ·'));
+			?><?php if (!empty($e['hours'])) echo ' (' . esc_html(DJP_Pricing::num($e['hours'])) . ' hrs)'; ?><br>
 			<?php echo esc_html(implode(', ', array_filter([$e['venue'] ?? '', $e['address'] ?? '', $e['city'] ?? '']))); ?></p>
 		</div><?php endif; ?>
 	</section>

@@ -2,6 +2,11 @@
 
 The new **djpayne.live**: a modern black/white/red **theme** plus a **plugin** for packages, online booking, instant invoices, credit-card payment through WooCommerce, and the front-end admin page.
 
+## 1.12.1 — End date, event name, Change prices
+- **End date + end time** on invoices: events can run past midnight (11:00 PM → 2:00 AM) or over several days. The end date fills in automatically when the end time is earlier than the start; hours are worked out from the real start and end. Shown on the invoice, emails, DJ Admin, customer accounts and the calendar.
+- **Event name** (optional) — shown as a big heading at the top of the invoice, in emails and in DJ Admin.
+- **✏️ Change prices** button on every booking (admins) opens the invoice straight at the price boxes, so you change the price itself instead of adding a discount.
+
 ## 1.12.0 — Invoice for others + edit prices
 - **Invoice for others (admins only):** DJ Admin → Settings → Invoice for others. Save people or businesses with their name, logo, contact details, own invoice number prefix, bank accounts, terms and thank-you note. In **+ New invoice**, choose them under **Invoice from**.
 - Those invoices, emails, texts and receipt messages show only their details — none of yours. The email sender name and Reply-To are theirs. Card payment is off unless you allow it (card money would go to your WooCommerce).

@@ -40,9 +40,9 @@ class DJP_Emails {
 		$to = DJP_Settings::get('notify_email');
 		if (!$b || !$to) return;
 		$e = $b['event'];
-		$intro = sprintf('<strong>%s</strong><br>%s %s · %s · %s<br>%s on %s, %s–%s · %s guests<br>%s',
+		$intro = sprintf('<strong>%s</strong><br>%s %s · %s · %s<br>%s · %s · %s guests<br>%s',
 			esc_html($what), esc_html($b['client']['first']), esc_html($b['client']['last']), esc_html($b['client']['email']), esc_html($b['client']['phone']),
-			esc_html($e['type'] ?? ''), esc_html($e['date'] ?? ''), esc_html($e['start'] ?? ''), esc_html($e['end'] ?? ''), esc_html($e['guests'] ?? '—'),
+			esc_html($e['type'] ?? ''), esc_html(DJP_Bookings::when($e)), '', esc_html($e['guests'] ?? '—'),
 			esc_html(trim(($e['venue'] ?? '') . ' ' . ($e['address'] ?? '') . ' ' . ($e['city'] ?? ''))));
 		$link = class_exists('DJP_FrontAdmin') ? DJP_FrontAdmin::url() . '#bookings' : admin_url('admin.php?page=djp-bookings&view=' . $id);
 		self::mail($to, DJP_Messages::fill(DJP_Messages::get('alert_subject'), DJP_Messages::vars($b, ['what' => $what])), self::wrap($b, $intro, 'Open in DJ Admin', $link));
@@ -88,7 +88,7 @@ class DJP_Emails {
 		$rows .= '<tr><td style="padding:10px 0;font-weight:700">Total</td><td style="text-align:right;font-weight:700">' . esc_html(djp_money($b['quote']['total'])) . '</td></tr>';
 		if ($b['paid'] > 0) $rows .= '<tr><td style="padding:4px 0">Paid</td><td style="text-align:right">-' . esc_html(djp_money($b['paid'])) . '</td></tr><tr><td style="padding:4px 0;font-weight:700">Balance due</td><td style="text-align:right;font-weight:700">' . esc_html(djp_money($b['balance'])) . '</td></tr>';
 		return '<div style="background:#0d0d0f;padding:32px 12px;font-family:Helvetica,Arial,sans-serif"><table role="presentation" style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden" width="100%" cellpadding="0" cellspacing="0">'
-			. '<tr><td style="background:#111;padding:26px 30px;color:#ff3b41;font-size:13px;letter-spacing:3px;text-transform:uppercase">' . esc_html($s['business_name']) . '<div style="color:#fff;font-size:22px;letter-spacing:0;text-transform:none;margin-top:6px;font-family:Georgia,serif">Invoice ' . esc_html($b['number']) . '</div></td></tr>'
+			. '<tr><td style="background:#111;padding:26px 30px;color:#ff3b41;font-size:13px;letter-spacing:3px;text-transform:uppercase">' . esc_html($s['business_name']) . '<div style="color:#fff;font-size:22px;letter-spacing:0;text-transform:none;margin-top:6px;font-family:Georgia,serif">Invoice ' . esc_html($b['number']) . '</div>' . (!empty($b['event']['name']) ? '<div style="color:#ddd;font-size:15px;letter-spacing:0;text-transform:none;margin-top:4px">' . esc_html($b['event']['name']) . '</div>' : '') . '</td></tr>'
 			. '<tr><td style="padding:28px 30px;color:#222;font-size:15px;line-height:1.55">' . $intro
 			. '<table width="100%" style="margin-top:22px;font-size:14px;border-collapse:collapse">' . $rows . '</table>'
 			. ((func_num_args() < 4 || strpos((string) $link, '/invoice/') !== false) ? self::bank_html($b) : '')

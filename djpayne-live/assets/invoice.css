@@ -117,3 +117,8 @@ body.djp-inv-body{margin:0;background:radial-gradient(1200px 500px at 50% -10%,#
 .inv-up-btn:disabled{opacity:.6}
 @media (max-width:720px){.inv-bank{padding:20px 16px}.inv-up-f{grid-template-columns:1fr}.inv-acct dl{grid-template-columns:1fr;gap:0}.inv-acct dt{margin-top:8px;font-size:12px}}
 @media print{.inv-bank{border:1px solid #ccc;padding:16px;break-inside:avoid}.inv-acct{background:#fff}.inv-rcpts{display:none}}
+
+/* 1.12.1 — event name heading */
+.inv-title{margin:26px 0 0;font:400 clamp(26px,4vw,40px)/1.05 "Anton",Impact,"Arial Narrow Bold",sans-serif;text-transform:uppercase;letter-spacing:.01em;color:var(--ink);overflow-wrap:anywhere}
+.inv-title+.inv-parties{margin-top:18px}
+@media print{.inv-title{margin-top:16px}}
